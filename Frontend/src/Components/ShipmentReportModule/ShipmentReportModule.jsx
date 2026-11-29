@@ -14,7 +14,7 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
   const isPBR = modeOfView === 'PBR';
   const isBR  = modeOfView === 'BR';
   const isPPR = modeOfView === 'PPR';
-  const isToday = modeOfView === 'TODAY';   // NEW
+  const isToday = modeOfView === 'TODAY';
 
   // ── Filter state ──────────────────────────────────────────────────────────
   const currentMonthValue = () => {
@@ -40,19 +40,15 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
         let filtered = Array.isArray(data) ? data : [];
 
         if (isBR || isToday) {
-          // BR and Today: all records (filter later)
           filtered = filtered;
         } else if (isPBR) {
-          // PBR: paid !== 0
           filtered = filtered.filter(rec => (parseFloat(rec.paid) || 0) !== 0);
         } else if (isPPR) {
-          // PPR: payment_status is not 'Paid' (i.e. incomplete)
           filtered = filtered.filter(rec => {
             const status = rec.payment_status || '';
             return status !== 'Paid' && status !== '';
           });
         } else {
-          // OSR: NOT SHIPPED
           filtered = filtered.filter(rec => String(rec.challan_status).toUpperCase().trim() === 'NOT SHIPPED');
         }
         setRecords(filtered);
@@ -74,13 +70,21 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   };
 
+  // ── Open payment component in a new window/tab for a given builty ────────
+  // Uses the "auto" mode: PaymentManagement will read the builty's
+  // payment_status and automatically land on Add (Pending) or Update mode.
+  const handleBuiltyClick = (grNo) => {
+    if (!grNo) return;
+    const url = `${window.location.origin}${window.location.pathname}?component=PaymentManagement&gr=${encodeURIComponent(grNo)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
   // ── Period options (for BR, PBR and PPR) ──────────────────────────────────
   const availablePeriods = useMemo(() => {
     const periods = [];
     const now = new Date();
 
     if (isBR) {
-      // Fiscal year options
       const fyStartYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
       periods.push({
         value: `fy-${fyStartYear}`,
@@ -96,7 +100,6 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
       });
     }
 
-    // Last 12 months
     for (let i = 0; i < 12; i++) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -104,7 +107,6 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
       periods.push({ value, label });
     }
 
-    // Custom option for PBR and PPR
     if (isPBR || isPPR) {
       periods.push({ value: 'custom', label: 'Custom' });
     }
@@ -127,7 +129,6 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
 
   // ── Filter logic ───────────────────────────────────────────────────────────
   const filteredRecords = useMemo(() => {
-    // 1. Mode-specific base filter
     let base = records;
 
     if (isPPR) {
@@ -138,9 +139,9 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
     } else if (isToday) {
       const now = new Date();
       let start = new Date(now);
-      start.setHours(7, 0, 0, 0); // 7 AM today
+      start.setHours(7, 0, 0, 0);
       if (now < start) {
-        start.setDate(start.getDate() - 1); // before 7 AM → yesterday 7 AM
+        start.setDate(start.getDate() - 1);
       }
       const end = new Date(now);
       base = records.filter(rec => {
@@ -152,16 +153,13 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
     } else if (isBR) {
       base = records;
     } else {
-      // OSR
       base = records.filter(rec => String(rec.challan_status).toUpperCase().trim() === 'NOT SHIPPED');
     }
 
-    // 2. Apply month/custom range for PBR, BR, PPR (skip for Today and OSR)
     if (isToday || (!isPBR && !isBR && !isPPR)) {
       return base;
     }
 
-    // PBR / PPR custom range
     if ((isPBR || isPPR) && isCustomRange && customStartDate && customEndDate) {
       const start = new Date(customStartDate);
       const end = new Date(customEndDate);
@@ -172,7 +170,6 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
       });
     }
 
-    // For PBR/PPR: if custom is active but dates missing, fallback to previous month
     if ((isPBR || isPPR) && isCustomRange && !(customStartDate && customEndDate)) {
       return base.filter(rec => getMonthYear(rec.date) === previousMonth);
     }
@@ -180,7 +177,6 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
     const active = selectedMonth;
     if (!active || active === 'custom') return base;
 
-    // BR: handle fiscal year
     if (isBR && active.startsWith('fy-')) {
       const fyOption = availablePeriods.find(p => p.value === active);
       if (fyOption?.start && fyOption?.end) {
@@ -194,7 +190,6 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
       }
     }
 
-    // Month filter (for PBR, PPR and BR)
     return base.filter(rec => getMonthYear(rec.date) === active);
   }, [isPBR, isBR, isPPR, isToday, records, isCustomRange, customStartDate, customEndDate, selectedMonth, previousMonth, availablePeriods]);
 
@@ -311,7 +306,7 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
     );
   };
 
-  // ── Excel download ─────────────────────────────────────────────────────────
+  // ── Excel download (unchanged) ─────────────────────────────────────────────
   const downloadExcel = async () => {
     const workbook = new ExcelJS.Workbook();
     let sheetName;
@@ -475,7 +470,6 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
           right: colNumber === colCount ? borderMedium : borderThin,
         };
 
-        // Alignment logic
         if (isBR || isToday) {
           if ([4, 5, 6].includes(colNumber)) {
             cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true, indent: 1 };
@@ -512,7 +506,6 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
       });
     }
 
-    // Totals row
     const totalsRowNumber = lastDataRow + 1;
     let totalsValues;
     if (isBR || isToday) {
@@ -570,7 +563,6 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
       cell.alignment = { vertical: 'middle', horizontal: 'center' };
     });
 
-    // Column widths
     let widths;
     if (isBR || isToday) {
       widths = [8, 14, 14, 22, 30, 30, 10, 12, 14, 14, 24];
@@ -678,7 +670,6 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
   // ── Render ─────────────────────────────────────────────────────────────────
   const showFilter = (isPBR || isBR || isPPR) && !isToday;
 
-  // Helper styles for long columns
   const getColumnStyle = (key) => {
     const longColumns = ['consignor', 'consignee', 'challan_status', 'payment_status'];
     if (longColumns.includes(key)) {
@@ -696,12 +687,29 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
     };
   };
 
-  // ── Helper to get payment status class ────────────────────────────────────
   const getPaymentStatusClass = (status) => {
     if (status === 'Paid') return 'pm-status-paid';
     if (status === 'Pending') return 'pm-status-pending';
     if (status === 'Paid-D-' || status === 'Paid-D+') return 'pm-status-partial';
     return '';
+  };
+
+  // ── Style for the builty button (PPR mode only) ───────────────────────────
+  const builtyButtonStyle = {
+    display: 'inline-block',
+    padding: '4px 12px',
+    borderRadius: '20px',
+    fontWeight: '700',
+    fontSize: '13px',
+    backgroundColor: isLightMode ? '#e0e7ff' : '#1e1b4b',
+    color: isLightMode ? '#4338ca' : '#818cf8',
+    border: `1px solid ${isLightMode ? '#a5b4fc' : '#3730a3'}`,
+    cursor: 'pointer',
+    transition: 'all 0.2s ease',
+    fontFamily: 'inherit',
+    lineHeight: '1.4',
+    boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
+    whiteSpace: 'nowrap',
   };
 
   return (
@@ -723,12 +731,10 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
           gap: '1rem',
         }}
       >
-        {/* Left: Heading */}
         <h2 className={`challan-title ${isLightMode ? 'light-mode' : 'dark-mode'}`} style={{ margin: 0 }}>
           {isBR ? 'Booking Register' : isPBR ? 'Paid Builty Report' : isPPR ? 'Payment Status Report' : isToday ? "Today's Booking" : 'Outstanding Shipment Report'}
         </h2>
 
-        {/* Right: Records count + Filter (if applicable) + Download */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
           <span
             style={{
@@ -856,7 +862,31 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
                 processedRecords.map((rec, idx) => (
                   <tr key={rec.gr_no} className={`challan-table-row ${isLightMode ? 'light-mode' : 'dark-mode'}`}>
                     <td className="text-center" style={{ padding: '8px 6px', fontSize: '14px' }}>{idx + 1}</td>
-                    <td className="text-center" style={{ padding: '8px 6px', fontSize: '14px', width: '90px' }}>{rec.builtyDisplay}</td>
+
+                    {/* Builty cell: button in PPR mode, plain text elsewhere */}
+                    <td className="text-center" style={{ padding: '8px 6px', fontSize: '14px', width: '90px' }}>
+                      {isPPR ? (
+                        <button
+                          type="button"
+                          onClick={() => handleBuiltyClick(rec.gr_no)}
+                          title={`Open payment for GR${rec.builtyDisplay} (opens in new tab)`}
+                          style={builtyButtonStyle}
+                          onMouseEnter={(e) => {
+                            e.currentTarget.style.transform = 'translateY(-1px)';
+                            e.currentTarget.style.boxShadow = '0 3px 8px rgba(67,56,202,0.25)';
+                          }}
+                          onMouseLeave={(e) => {
+                            e.currentTarget.style.transform = 'translateY(0)';
+                            e.currentTarget.style.boxShadow = '0 1px 3px rgba(0,0,0,0.08)';
+                          }}
+                        >
+                          {rec.builtyDisplay}
+                        </button>
+                      ) : (
+                        rec.builtyDisplay
+                      )}
+                    </td>
+
                     <td className="text-center" style={{ padding: '8px 6px', fontSize: '14px', width: '140px' }}>{rec.date}</td>
                     <td className="text-center" style={{ padding: '8px 6px', fontSize: '14px' }}>{display(rec.destination)}</td>
                     <td className="text-center" style={{ padding: '8px 6px', fontSize: '13px', maxWidth: '200px', wordBreak: 'break-word' }}>{display(rec.consignor)}</td>
@@ -889,7 +919,6 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
                         </td>
                       </>
                     ) : (
-                      // OSR
                       <>
                         <td className="text-center" style={{ padding: '8px 6px', fontSize: '14px' }}>{rec.units || '-'}</td>
                         <td className="text-center" style={{ padding: '8px 6px', fontSize: '14px' }}>{rec.weight || '-'}</td>
@@ -931,7 +960,6 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
                       <td></td>
                     </>
                   ) : (
-                    // OSR
                     <>
                       <td className="text-center" style={{ fontWeight: 'bold' }}>{totals.units}</td>
                       <td className="text-center" style={{ fontWeight: 'bold' }}>{totals.weight}</td>
@@ -963,7 +991,7 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
           )}
           {isPPR && processedRecords.length > 0 && (
             <div className={`challan-table-total-row ${isLightMode ? 'light-mode' : 'dark-mode'}`} style={{ fontWeight: 'inherit', marginTop: '10px', marginBottom: '15px', display: 'flex', justifyContent: 'start', padding: '10px' }}>
-              <b style={{ marginRight: '4px', marginLeft: '4px' }}>Note:</b> This report shows all builties with incomplete payment (Pending, Paid-D-, Paid-D+). You can filter by month or custom date range.
+              <b style={{ marginRight: '4px', marginLeft: '4px' }}>Note:</b> This report shows all builties with incomplete payment (Pending, Paid-D-, Paid-D+). Click any builty number to open its payment record in a new tab. You can filter by month or custom date range.
             </div>
           )}
           {isToday && processedRecords.length > 0 && (
