@@ -20,9 +20,17 @@ module.exports = (crossingDB) => {
         message: "Crossing statement saved successfully",
       });
     } catch (err) {
-      res.status(400).json({ 
-        success: false, 
-        error: err.message 
+      // Surface per-builty validation errors so the frontend can show a precise popup
+      if (err.validationErrors) {
+        return res.status(400).json({
+          success: false,
+          error: err.message,
+          validationErrors: err.validationErrors,
+        });
+      }
+      res.status(400).json({
+        success: false,
+        error: err.message
       });
     }
   });
@@ -35,8 +43,8 @@ module.exports = (crossingDB) => {
         if (crossing) {
           res.json(crossing);
         } else {
-          res.status(404).json({ 
-            error: "Crossing statement not found" 
+          res.status(404).json({
+            error: "Crossing statement not found"
           });
         }
       } else {
@@ -44,8 +52,8 @@ module.exports = (crossingDB) => {
         res.json(crossings);
       }
     } catch (err) {
-      res.status(400).json({ 
-        error: err.message 
+      res.status(400).json({
+        error: err.message
       });
     }
   });
@@ -62,10 +70,10 @@ module.exports = (crossingDB) => {
       }
 
       const crossing = await crossingDB.updateCrossingStatement(
-        req.params.cx_number, 
+        req.params.cx_number,
         req.body
       );
-      
+
       if (crossing) {
         res.json({
           success: true,
@@ -73,14 +81,21 @@ module.exports = (crossingDB) => {
           message: "Crossing statement updated successfully"
         });
       } else {
-        res.status(404).json({ 
-          error: "Crossing statement not found" 
+        res.status(404).json({
+          error: "Crossing statement not found"
         });
       }
     } catch (err) {
-      res.status(400).json({ 
-        success: false, 
-        error: err.message 
+      if (err.validationErrors) {
+        return res.status(400).json({
+          success: false,
+          error: err.message,
+          validationErrors: err.validationErrors,
+        });
+      }
+      res.status(400).json({
+        success: false,
+        error: err.message
       });
     }
   });
@@ -91,21 +106,21 @@ module.exports = (crossingDB) => {
       const success = await crossingDB.deleteCrossingStatement(
         req.params.cx_number
       );
-      
+
       if (success) {
         res.json({
           success: true,
           message: "Crossing statement deleted successfully"
         });
       } else {
-        res.status(404).json({ 
-          error: "Crossing statement not found" 
+        res.status(404).json({
+          error: "Crossing statement not found"
         });
       }
     } catch (err) {
-      res.status(400).json({ 
-        success: false, 
-        error: err.message 
+      res.status(400).json({
+        success: false,
+        error: err.message
       });
     }
   });
