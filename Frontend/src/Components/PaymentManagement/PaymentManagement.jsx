@@ -5,13 +5,16 @@ import PopupAlert from '../PopupAlert/PopupAlert';
 import { formatNumericValue } from '../HelpFulComponents/FormatNumericValue';
 
 // Inline SVG icons
-const IoAdd = () => <svg stroke="currentColor" fill="currentColor" strokeWidth="0" viewBox="0 0 512 512" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M256 48C141.1 48 48 141.1 48 256s93.1 208 208 208 208-93.1 208-208S370.9 48 256 48zm96 224h-80v80h-32v-80h-80v-32h80v-80h32v80h80v32z"></path></svg>;
 import { IoSearch } from "react-icons/io5";
-const IoTrash = () => <svg stroke="currentColor" fill="currentColor" strokeWidth="0" viewBox="0 0 512 512" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M296 64h-80a7.91 7.91 0 00-8 8v24h96V72a7.91 7.91 0 00-8-8z" fill="none"></path><path d="M432 96h-96V72a40 40 0 00-40-40h-80a40 40 0 00-40 40v24H80a16 16 0 000 32h17l19 304.92c1.42 26.85 22 47.08 48 47.08h184c26.13 0 46.3-19.78 48-47.08L415 128h17a16 16 0 000-32zM192 432c-6.62 0-12-5.37-12-12V200c0-6.63 5.38-12 12-12s12 5.37 12 12v220c0 6.63-5.38 12-12 12zm80 0c-6.62 0-12-5.37-12-12V200c0-6.63 5.38-12 12-12s12 5.37 12 12v220c0 6.63-5.38 12-12 12zm80 0c-6.62 0-12-5.37-12-12V200c0-6.63 5.38-12 12-12s12 5.37 12 12v220c0 6.63-5.38 12-12 12z"></path><path d="M200 72h112v24H200z" fill="none"></path></svg>;
+const CX_NUMBER_REGEX = /^\d{2}CX\d{5}$/;
 
-const PaymentManagement = ({ isLightMode, modeOfView }) => {
-  const activeTab = modeOfView || 'view';
-  const [loading, setLoading] = useState(false);
+const PaymentManagement = ({ isLightMode, modeOfView, initialGrNumber, onGrChange }) => {
+  const [activeTab, setActiveTab] = useState(() => {
+    if (modeOfView === 'auto') return 'auto';
+    return modeOfView || 'view';
+  });
+
+  const [loading, setLoading] = useState(() => (modeOfView === 'auto' && initialGrNumber) ? true : false);
   const [alert, setAlert] = useState({ message: '', type: 'info', show: false });
 
   // ----- Single‑invoice modes (view, update, delete) -----
@@ -23,6 +26,7 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
     comments: '',
     customComment: ''
   });
+  const [crossingInput, setCrossingInput] = useState('NO');
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [showCommentsField, setShowCommentsField] = useState(false);
   const amountCollectedTimeoutRef = useRef(null);
@@ -36,7 +40,6 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
   const [challanTruckNo, setChallanTruckNo] = useState('');
   const [formattedChallanNo, setFormattedChallanNo] = useState('');
 
-  // Table rows for add mode
   const [rows, setRows] = useState([]);
 
   const initialRow = () => ({
@@ -95,6 +98,11 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
     return `${yearPrefix}CH${numericPart.padStart(5, '0')}`;
   };
 
+  const formatBuiltyDisplay = (builty) => {
+    if (!builty) return '—';
+    return builty.toString().replace(/^GR0*/i, '') || builty;
+  };
+
   useEffect(() => {
     const currentYear = new Date().getFullYear();
     const yearOptions = [];
@@ -104,9 +112,113 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
     setChallanYears(yearOptions);
   }, []);
 
-  // ----- Single‑invoice search -----
-  const handleSearchInvoice = async () => {
-    if (!invoiceNumber.trim()) {
+  // ────────────────────────────────────────────────────────────────────────────
+  // Populate invoice from data
+  // ────────────────────────────────────────────────────────────────────────────
+  const populateInvoiceFromData = (data, mode) => {
+    const invoiceAmount = (parseFloat(data.to_pay) || 0) + (parseFloat(data.paid) || 0);
+    const invoiceType = parseFloat(data.paid) === 0 ? 'TO PAY' : 'PAID';
+
+    setInvoiceDetails({
+      invoiceNumber: data.gr_no,
+      invoiceType,
+      invoiceAmount,
+      toPay: parseFloat(data.to_pay) || 0,
+      paid: parseFloat(data.paid) || 0,
+      crossingStatus: data.crossing_status || 'NO',
+      consignor: data.consignor_name,
+      consignee: data.consignee_name,
+      date: data.date,
+      createdAt: data.created_at,
+      amountCollected: data.amount_collected,
+      modeOfCollection: data.mode_of_collection,
+      comments: data.comments,
+      paymentCreatedAt: data.payment_created_at,
+      paymentUpdatedAt: data.payment_updated_at,
+      challanStatus: data.challan_status,
+      paymentStatus: parseFloat(data.payment_status) < parseFloat(invoiceAmount)
+        ? 'Paid-D-'
+        : parseFloat(data.payment_status) === parseFloat(invoiceAmount)
+          ? 'Paid'
+          : data.payment_status
+    });
+
+    if (CX_NUMBER_REGEX.test(data.crossing_status || '')) {
+      setCrossingInput(data.crossing_status);
+    } else {
+      setCrossingInput(data.crossing_status === 'YES' ? 'YES' : 'NO');
+    }
+
+    if (mode === 'update' && data.amount_collected != null) {
+      const predefinedModes = ['Incorrect Invoice Freight', 'Damage Deduction', 'Roundoff', 'Party Default'];
+      const commentValue = data.comments || '';
+      setFormData({
+        amountCollected: data.amount_collected || '',
+        modeOfCollection: data.mode_of_collection || 'Cash',
+        comments: predefinedModes.includes(commentValue) ? commentValue : 'Other',
+        customComment: predefinedModes.includes(commentValue) ? '' : commentValue
+      });
+      if (parseFloat(data.amount_collected) < invoiceAmount) {
+        setShowCommentsField(true);
+      }
+    } else if (mode === 'add') {
+      setFormData({
+        amountCollected: data.amount_collected || '',
+        modeOfCollection: 'Cash',
+        comments: '',
+        customComment: ''
+      });
+    }
+  };
+
+  const autoDetermineMode = async (gr) => {
+    setLoading(true);
+    setInvoiceDetails(null);
+    hideAlert();
+    try {
+      const normalizedGR = normalizeGRNumber(gr);
+      setInvoiceNumber(normalizedGR);
+
+      const response = await fetch(`${BASE_URL}/transport-records?grNo=${normalizedGR}`);
+      if (!response.ok) throw new Error('Invoice not found');
+      const data = await response.json();
+
+      const paymentStatus = data.payment_status || '';
+      const determinedMode = (!paymentStatus || paymentStatus === 'Pending') ? 'add' : 'update';
+      setActiveTab(determinedMode);
+      populateInvoiceFromData(data, determinedMode);
+      setBuiltyFetched(true);
+    } catch (err) {
+      showAlert(err.message, 'error');
+      setActiveTab('view');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!initialGrNumber) {
+      if (modeOfView === 'auto') {
+        setActiveTab('add');
+      }
+      setLoading(false);
+      return;
+    }
+
+    if (modeOfView === 'auto') {
+      autoDetermineMode(initialGrNumber);
+    } else {
+      setInvoiceNumber(initialGrNumber);
+      performInvoiceSearch(initialGrNumber, modeOfView);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ────────────────────────────────────────────────────────────────────────────
+  // Single‑invoice search
+  // ────────────────────────────────────────────────────────────────────────────
+  const performInvoiceSearch = async (gr, mode) => {
+    if (!gr || !gr.trim()) {
       showAlert('Please enter an invoice number (GR No.)', 'error');
       return;
     }
@@ -114,17 +226,19 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
     setLoading(true);
     setInvoiceDetails(null);
     setFormData({ amountCollected: '', modeOfCollection: 'Cash', comments: '', customComment: '' });
+    setCrossingInput('NO');
     setShowCommentsField(false);
     setDeleteConfirm(false);
     hideAlert();
 
     try {
-      const normalizedGR = normalizeGRNumber(invoiceNumber);
+      const normalizedGR = normalizeGRNumber(gr);
+      setInvoiceNumber(normalizedGR);
       const response = await fetch(`${BASE_URL}/transport-records?grNo=${normalizedGR}`);
       if (!response.ok) throw new Error('Invoice not found');
       const data = await response.json();
 
-      if (activeTab === 'add' && data.payment_status !== 'Pending') {
+      if (mode === 'add' && data.payment_status !== 'Pending') {
         showAlert(
           `This invoice (${normalizedGR}) already has a payment record. Please use the Update Payment tab to modify existing record.`,
           'error'
@@ -133,48 +247,15 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
         return;
       }
 
-      const invoiceAmount = (parseFloat(data.to_pay) || 0) + (parseFloat(data.paid) || 0);
-      const invoiceType = parseFloat(data.paid) === 0 ? 'TO PAY' : 'PAID';
-
-      setInvoiceDetails({
-        invoiceNumber: data.gr_no,
-        invoiceType,
-        invoiceAmount,
-        consignor: data.consignor_name,
-        consignee: data.consignee_name,
-        date: data.date,
-        createdAt: data.created_at,
-        amountCollected: data.amount_collected,
-        modeOfCollection: data.mode_of_collection,
-        comments: data.comments,
-        paymentCreatedAt: data.payment_created_at,
-        paymentUpdatedAt: data.payment_updated_at,
-        challanStatus: data.challan_status,
-        paymentStatus: parseFloat(data.payment_status) < parseFloat(invoiceAmount)
-          ? 'Paid-D-'
-          : parseFloat(data.payment_status) === parseFloat(invoiceAmount)
-            ? 'Paid'
-            : data.payment_status
-      });
-
-      if (activeTab === 'update' && data.amount_collected != null) {
-        const predefinedModes = ['Incorrect Invoice Freight', 'Damage Deduction', 'Roundoff', 'Party Default'];
-        const commentValue = data.comments || '';
-        setFormData({
-          amountCollected: data.amount_collected || '',
-          modeOfCollection: data.mode_of_collection || 'Cash',
-          comments: predefinedModes.includes(commentValue) ? commentValue : 'Other',
-          customComment: predefinedModes.includes(commentValue) ? '' : commentValue
-        });
-        if (parseFloat(data.amount_collected) < invoiceAmount) {
-          setShowCommentsField(true);
-        }
-      }
-
+      populateInvoiceFromData(data, mode);
       setBuiltyFetched(true);
 
-      if (data.amount_collected && parseFloat(data.amount_collected) < invoiceAmount && activeTab !== 'add') {
+      if (data.amount_collected && parseFloat(data.amount_collected) < ((parseFloat(data.to_pay) || 0) + (parseFloat(data.paid) || 0)) && mode !== 'add') {
         showAlert('Amount Collected is less than Invoice Amount. Please complete the remaining payment.', 'warning');
+      }
+
+      if (onGrChange) {
+        onGrChange(normalizedGR);
       }
     } catch (err) {
       showAlert(err.message, 'error');
@@ -183,13 +264,40 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
     }
   };
 
-  // ----- Update single invoice -----
+  const handleSearchInvoice = () => performInvoiceSearch(invoiceNumber, activeTab);
+
+  // ────────────────────────────────────────────────────────────────────────────
+  // Update single invoice (handles crossing YES→NO and NO→YES correctly)
+  // ────────────────────────────────────────────────────────────────────────────
   const handleUpdatePayment = async (e) => {
     e.preventDefault();
     if (!invoiceDetails) return;
 
-    const amount = parseFloat(formData.amountCollected);
+    const isAlreadyCrossed = CX_NUMBER_REGEX.test(invoiceDetails.crossingStatus || '');
+    const currentCrossingNormalized = invoiceDetails.crossingStatus === 'YES' ? 'YES' : 'NO';
 
+    // Case A: builty is NOT in a crossing statement yet, and user wants to mark it as crossing (NO → YES)
+    if (!isAlreadyCrossed && crossingInput === 'YES' && currentCrossingNormalized !== 'YES') {
+      setLoading(true);
+      try {
+        const statusResponse = await fetch(`${BASE_URL}/transport-records/${invoiceDetails.invoiceNumber}/status`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ crossingStatus: 'YES' })
+        });
+        if (!statusResponse.ok) throw new Error('Failed to update crossing status');
+        showAlert('Builty marked as crossing successfully', 'success');
+        setInvoiceDetails(prev => ({ ...prev, crossingStatus: 'YES' }));
+      } catch (err) {
+        showAlert(err.message, 'error');
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    // Case B: normal payment update (also reverts crossing YES → NO if applicable)
+    const amount = parseFloat(formData.amountCollected);
     let finalComments = formData.comments === "Other" ? formData.customComment : formData.comments;
     if (amount < invoiceDetails.invoiceAmount && (!finalComments || finalComments.trim() === '')) {
       showAlert('Please provide a reason for the amount difference', 'error');
@@ -221,9 +329,23 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
         body: JSON.stringify({ paymentStatus })
       });
 
+      // Revert crossing YES → NO when user changes the dropdown back to NO
+      let newCrossingStatus = invoiceDetails.crossingStatus;
+      if (!isAlreadyCrossed && currentCrossingNormalized === 'YES' && crossingInput === 'NO') {
+        const statusResponse = await fetch(`${BASE_URL}/transport-records/${invoiceDetails.invoiceNumber}/status`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ crossingStatus: 'NO' })
+        });
+        if (statusResponse.ok) {
+          newCrossingStatus = 'NO';
+        }
+      }
+
       showAlert(`Payment ${activeTab === 'add' ? 'added' : 'updated'} successfully`, 'success');
       setInvoiceDetails(prev => ({
         ...prev,
+        crossingStatus: newCrossingStatus,
         amountCollected: updated.amount_collected,
         modeOfCollection: updated.mode_of_collection,
         comments: updated.comments,
@@ -323,21 +445,6 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
   };
 
   // ----- Add mode table handlers -----
-  const addMoreRows = () => {
-    const lastIndex = rows.length;
-    setRows([...rows, ...Array(5).fill(null).map((_, i) => ({
-      ...initialRow(),
-      index: lastIndex + i + 1,
-      id: Date.now() + i,
-      crossing: 'NO'
-    }))]);
-  };
-
-  const removeRow = (id) => {
-    if (rows.length <= 1) return;
-    setRows(prev => prev.filter(r => r.id !== id).map((r, idx) => ({ ...r, index: idx + 1 })));
-  };
-
   const handleRowChange = (id, field, value) => {
     setRows(prev =>
       prev.map(r =>
@@ -366,15 +473,23 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
               ? {
                   ...r,
                   destination: data.to_location,
-                  crossing: r.crossing, // preserve user choice (default NO)
+                  crossing: data.crossing_status || r.crossing || 'NO',
                   consignor: data.consignor_name,
                   consignee: data.consignee_name,
                   to_pay: formatNumericValue(data.to_pay),
                   paid: formatNumericValue(data.paid),
                   builty_no: normalized,
                   isFetched: true,
-                  amount_collected: data.amount_collected ? formatNumericValue(data.amount_collected) : shouldAutoFill ? formatNumericValue(data.paid) : r.amount_collected,
-                  comments: data.crossing === 'YES' ? 'Crossing' : shouldAutoFill ? 'Indore' : r.comments
+                  amount_collected: data.amount_collected
+                    ? formatNumericValue(data.amount_collected)
+                    : shouldAutoFill
+                      ? formatNumericValue(data.paid)
+                      : r.amount_collected,
+                  comments: (data.crossing_status === 'YES' || CX_NUMBER_REGEX.test(data.crossing_status || ''))
+                    ? 'Crossing'
+                    : shouldAutoFill
+                      ? 'Indore'
+                      : r.comments
                 }
               : r
           )
@@ -395,12 +510,6 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
   }, [rows]);
 
   // ── Totals calculation ────────────────────────────────────────────
-  // To Pay    = sum of all to_pay values
-  // Paid      = sum of all paid values
-  // Crossing  = sum of to_pay for TO PAY type builties (paid === 0) with crossing === 'YES'
-  // Collected = sum of Amount Collected entered by user, only for TO PAY type
-  //             builties (paid === 0) with crossing === 'NO'
-  // Note: To Pay (total) = Collected + Crossing (for TO PAY type builties)
   const calculateTotals = () => {
     let toPay = 0;
     let paid = 0;
@@ -417,7 +526,8 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
 
       const isToPayType = rowPaid === 0;
       if (isToPayType) {
-        if (row.crossing === 'YES') {
+        const isCrossing = row.crossing === 'YES' || CX_NUMBER_REGEX.test(row.crossing || '');
+        if (isCrossing) {
           crossing += rowToPay;
         } else {
           const amountCollected = parseFloat(row.amount_collected);
@@ -433,9 +543,22 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
 
   // Submit multiple payments (add mode)
   const handleAddPayments = async () => {
-    const validRows = rows.filter(r => r.builty_no.trim() && r.amount_collected !== '');
+    const allFilledRows = rows.filter(r => r.builty_no.trim());
+    const lockedRows = allFilledRows.filter(r => CX_NUMBER_REGEX.test(r.crossing || ''));
+    const validRows = allFilledRows.filter(r =>
+      !CX_NUMBER_REGEX.test(r.crossing || '') &&
+      (r.crossing === 'YES' || r.amount_collected !== '')
+    );
+
     if (validRows.length === 0) {
-      showAlert('Please enter at least one builty number and amount collected', 'error');
+      if (lockedRows.length > 0) {
+        showAlert(
+          `Nothing to save — ${lockedRows.length} builty(s) already belong to a crossing statement (${lockedRows.map(r => r.builty_no).join(', ')}).`,
+          'warning'
+        );
+      } else {
+        showAlert('Please enter at least one builty number and amount collected', 'error');
+      }
       return;
     }
 
@@ -447,30 +570,45 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
       try {
         const normalized = normalizeGRNumber(row.builty_no);
 
-        const paymentResponse = await fetch(`${BASE_URL}/transport-records/${normalized}/payment`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            amountCollected: parseFloat(row.amount_collected) || 0,
-            modeOfCollection: row.mode_of_collection,
-            comments: row.comments || null
-          })
-        });
-
-        if (paymentResponse.ok) {
-          const invoiceAmount = row.to_pay > 0 ? parseFloat(row.to_pay) : parseFloat(row.paid);
-          const amountCollected = parseFloat(row.amount_collected);
-          const paymentStatus = amountCollected === invoiceAmount ? 'Paid' : amountCollected > invoiceAmount ? 'Paid-D+' : 'Paid-D-';
-
-          await fetch(`${BASE_URL}/transport-records/${normalized}/status`, {
+        if (row.crossing === 'YES') {
+          const statusResponse = await fetch(`${BASE_URL}/transport-records/${normalized}/status`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ paymentStatus })
+            body: JSON.stringify({ crossingStatus: 'YES' })
+          });
+          if (statusResponse.ok) {
+            successCount++;
+          } else {
+            errorCount++;
+          }
+        } else {
+          const paymentResponse = await fetch(`${BASE_URL}/transport-records/${normalized}/payment`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              amountCollected: parseFloat(row.amount_collected) || 0,
+              modeOfCollection: row.mode_of_collection,
+              comments: row.comments || null
+            })
           });
 
-          successCount++;
-        } else {
-          errorCount++;
+          if (paymentResponse.ok) {
+            const invoiceAmount = row.to_pay > 0 ? parseFloat(row.to_pay) : parseFloat(row.paid);
+            const amountCollected = parseFloat(row.amount_collected);
+            const paymentStatus = amountCollected === invoiceAmount
+              ? 'Paid'
+              : amountCollected > invoiceAmount ? 'Paid-D+' : 'Paid-D-';
+
+            await fetch(`${BASE_URL}/transport-records/${normalized}/status`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ paymentStatus })
+            });
+
+            successCount++;
+          } else {
+            errorCount++;
+          }
         }
       } catch (err) {
         errorCount++;
@@ -478,7 +616,11 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
     }
 
     if (successCount > 0) {
-      showAlert(`Payments recorded for ${successCount} builty(s).`, 'success');
+      let msg = `Payments recorded for ${successCount} builty(s).`;
+      if (lockedRows.length > 0) {
+        msg += ` Skipped ${lockedRows.length} builty(s) already in a crossing statement.`;
+      }
+      showAlert(msg, 'success');
       setRows([]);
       setChallanFetched(false);
       setChallanSearchTerm('');
@@ -510,10 +652,18 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
     const tableRowsHtml = printRows.map((row, idx) => {
       const modeOfCollectionDisplay = '';
 
+      const rowPaid = parseFloat(row.paid) || 0;
+      let refundDisplay = '-';
+      if (rowPaid === 0) {
+        const rowToPay = parseFloat(row.to_pay) || 0;
+        const amountCollected = parseFloat(row.amount_collected) || 0;
+        refundDisplay = formatNumericValue(rowToPay - amountCollected);
+      }
+
       return `
       <tr style="border: 1px solid #000;">
         <td style="padding: 6px; text-align: center;">${idx + 1}</td>
-        <td style="padding: 6px; text-align: center;">${row.builty_no || ''}</td>
+        <td style="padding: 6px; text-align: center;">${formatBuiltyDisplay(row.builty_no)}</td>
         <td style="padding: 6px; text-align: center;">${row.destination || ''}</td>
         <td style="padding: 6px; text-align: center;"></td>
         <td style="padding: 6px; text-align: center; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${truncateText(row.consignor, 25)}</td>
@@ -521,6 +671,7 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
         <td style="padding: 6px; text-align: center;">${formatNumericValue(row.to_pay)}</td>
         <td style="padding: 6px; text-align: center;">${formatNumericValue(row.paid)}</td>
         <td style="padding: 6px; text-align: center;">${row.amount_collected != 0 ? formatNumericValue(row.amount_collected) : row.paid != 0 ? formatNumericValue(row.paid) : ''}</td>
+        <td style="padding: 6px; text-align: center;">${refundDisplay}</td>
         <td style="padding: 6px; text-align: center;">${modeOfCollectionDisplay}</td>
       </tr>
     `;
@@ -536,6 +687,7 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
         <td style="padding: 6px; text-align: center;"></td>
         <td style="padding: 6px; text-align: center;">${formatNumericValue(totals.toPay)}</td>
         <td style="padding: 6px; text-align: center;">${formatNumericValue(totals.paid)}</td>
+        <td style="padding: 6px; text-align: center;"></td>
         <td style="padding: 6px; text-align: center;"></td>
         <td style="padding: 6px; text-align: center;"></td>
       </tr>
@@ -558,16 +710,17 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
           .payment-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
           .payment-table th, .payment-table td { border: 1px solid #000; padding: 6px; text-align: center; font-size: 11px; line-height: 1.3; height: 28px; }
           .payment-table th { background-color: #f0f0f0; font-weight: bold; }
-          .payment-table th:nth-child(1) { width: 5%; }
-          .payment-table th:nth-child(2) { width: 10%; }
-          .payment-table th:nth-child(3) { width: 9%; }
+          .payment-table th:nth-child(1) { width: 4%; }
+          .payment-table th:nth-child(2) { width: 9%; }
+          .payment-table th:nth-child(3) { width: 8%; }
           .payment-table th:nth-child(4) { width: 6%; }
-          .payment-table th:nth-child(5) { width: 14%; }
-          .payment-table th:nth-child(6) { width: 14%; }
+          .payment-table th:nth-child(5) { width: 13%; }
+          .payment-table th:nth-child(6) { width: 13%; }
           .payment-table th:nth-child(7) { width: 8%; }
           .payment-table th:nth-child(8) { width: 8%; }
-          .payment-table th:nth-child(9) { width: 10%; }
-          .payment-table th:nth-child(10) { width: 16%; }
+          .payment-table th:nth-child(9) { width: 9%; }
+          .payment-table th:nth-child(10) { width: 9%; }
+          .payment-table th:nth-child(11) { width: 13%; }
           @media print { body { margin: 0; padding: 0.5cm; } .no-print { display: none; } }
         </style>
       </head>
@@ -591,6 +744,7 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
                 <th>To Pay</th>
                 <th>Paid</th>
                 <th>Amount Collected</th>
+                <th>Refund</th>
                 <th style="font-size: 10px;">Mode<br />(C || P || I || S)</th>
               </tr>
             </thead>
@@ -614,7 +768,7 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
     printWindow.document.close();
   };
 
-  // ----- NEW: Aesthetic totals section (separate card below the table) -----
+  // ----- Aesthetic totals section -----
   const renderTotalsSection = () => {
     const totals = calculateTotals();
 
@@ -646,9 +800,26 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
     );
   };
 
+  // ── Helper: crossing badge style (used only in table view for CX numbers) ──
+  const crossingBadgeStyle = {
+    display: 'inline-block',
+    padding: '4px 8px',
+    borderRadius: '4px',
+    fontSize: '11px',
+    fontWeight: 'bold',
+    backgroundColor: isLightMode ? '#fef3c7' : '#422006',
+    color: isLightMode ? '#92400e' : '#fbbf24',
+    border: `1px solid ${isLightMode ? '#fcd34d' : '#b45309'}`,
+    whiteSpace: 'nowrap'
+  };
+
   // ----- Render functions -----
   const renderInvoiceDetails = () => {
     if (!invoiceDetails) return null;
+
+    const refundAmount = (invoiceDetails.paid === 0 && invoiceDetails.amountCollected != null)
+      ? (invoiceDetails.toPay - (parseFloat(invoiceDetails.amountCollected) || 0))
+      : null;
 
     return (
       <div className="pm-invoice-details">
@@ -682,6 +853,21 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
             <span className="pm-detail-label">Created:</span>
             <span className="pm-detail-value">{formatDateTime(invoiceDetails.createdAt)}</span>
           </div>
+
+          {/* Crossing shown as plain text */}
+          <div className="pm-detail-item">
+            <span className="pm-detail-label">Crossing:</span>
+            <span className="pm-detail-value">{invoiceDetails.crossingStatus || 'NO'}</span>
+          </div>
+
+          {/* Refund shown as plain text (only for TO PAY builties with a payment) */}
+          {refundAmount !== null && (
+            <div className="pm-detail-item">
+              <span className="pm-detail-label">Refund:</span>
+              <span className="pm-detail-value">{formatNumericValue(refundAmount)}</span>
+            </div>
+          )}
+
           {invoiceDetails.amountCollected != null && (
             <>
               <div className="pm-detail-item">
@@ -733,6 +919,9 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
     if (!invoiceDetails) return null;
 
     const showCustomComment = formData.comments === "Other";
+    const isAlreadyCrossed = CX_NUMBER_REGEX.test(invoiceDetails.crossingStatus || '');
+    const currentCrossingIsYes = invoiceDetails.crossingStatus === 'YES';
+    const isMarkingAsCrossing = !isAlreadyCrossed && crossingInput === 'YES' && !currentCrossingIsYes;
 
     return (
       <form onSubmit={handleUpdatePayment}>
@@ -756,10 +945,11 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
                   }
                 }, 500);
               }}
-              required
+              required={!isMarkingAsCrossing}
               min="0"
               step="0.01"
               className="pm-input pm-number-input"
+              disabled={isMarkingAsCrossing}
             />
           </div>
 
@@ -770,18 +960,32 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
               name="modeOfCollection"
               value={formData.modeOfCollection}
               onChange={(e) => setFormData(prev => ({ ...prev, modeOfCollection: e.target.value }))}
-              required
+              required={!isMarkingAsCrossing}
               className="pm-select"
+              disabled={isMarkingAsCrossing}
             >
               <option value="Cash">Cash</option>
-              <option value="UPI">UPI</option>
               <option value="Bank Transfer">Bank Transfer</option>
-              <option value="Cheque">Cheque</option>
               <option value="Other">Other</option>
             </select>
           </div>
 
-          {showCommentsField && (
+          {!isAlreadyCrossed && (
+            <div className="pm-form-group">
+              <label htmlFor="crossingInput">Crossing:</label>
+              <select
+                id="crossingInput"
+                value={crossingInput}
+                onChange={(e) => setCrossingInput(e.target.value)}
+                className="pm-select"
+              >
+                <option value="NO">NO</option>
+                <option value="YES">YES</option>
+              </select>
+            </div>
+          )}
+
+          {showCommentsField && !isMarkingAsCrossing && (
             <>
               <div className="pm-form-group">
                 <label htmlFor="comments">Comments (Reason for difference):</label>
@@ -822,11 +1026,16 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
 
         <div className="pm-form-actions">
           <button type="submit" disabled={loading} className="pm-button pm-primary-button">
-            {activeTab === 'update' ? (loading ? 'Updating...' : 'Update Payment') : (loading ? 'Adding...' : 'Add Payment')}
+            {isMarkingAsCrossing
+              ? (loading ? 'Marking...' : 'Mark as Crossing')
+              : activeTab === 'update'
+                ? (loading ? 'Updating...' : 'Update Payment')
+                : (loading ? 'Adding...' : 'Add Payment')}
           </button>
           <button type="button" style={{ marginLeft: '10px' }} onClick={() => {
             setInvoiceNumber('');
             setInvoiceDetails(null);
+            setCrossingInput('NO');
             setBuiltyFetched(activeTab === 'add' ? false : true);
           }} className="pm-button pm-secondary-button">
             Cancel
@@ -852,32 +1061,36 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
                 <th>To Pay</th>
                 <th>Paid</th>
                 <th>Amount Collected</th>
+                <th>Refund</th>
                 <th>Mode of Collection</th>
-                <th>Action</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((row) => (
                 <tr key={row.id} className="challan-table-row">
                   <td className="text-center">{row.index}</td>
-                  <td>
-                    <input
-                      type="text"
-                      value={row.builty_no}
-                      onChange={(e) => handleRowChange(row.id, 'builty_no', e.target.value)}
-                      className={`challan-table-input improved-input ${isLightMode ? 'light-mode' : 'dark-mode'}`}
-                    />
+                  <td className="text-center">
+                    {formatBuiltyDisplay(row.builty_no)}
                   </td>
                   <td className="text-center">{row.destination || '—'}</td>
                   <td>
-                    <select
-                      value={row.crossing}
-                      onChange={(e) => handleRowChange(row.id, 'crossing', e.target.value)}
-                      className={`challan-table-input improved-input ${isLightMode ? 'light-mode' : 'dark-mode'}`}
-                    >
-                      <option value="NO">NO</option>
-                      <option value="YES">YES</option>
-                    </select>
+                    {CX_NUMBER_REGEX.test(row.crossing || '') ? (
+                      <span
+                        style={crossingBadgeStyle}
+                        title={`Builty is already part of crossing statement ${row.crossing}`}
+                      >
+                        {row.crossing}
+                      </span>
+                    ) : (
+                      <select
+                        value={row.crossing}
+                        onChange={(e) => handleRowChange(row.id, 'crossing', e.target.value)}
+                        className={`challan-table-input improved-input ${isLightMode ? 'light-mode' : 'dark-mode'}`}
+                      >
+                        <option value="NO">NO</option>
+                        <option value="YES">YES</option>
+                      </select>
+                    )}
                   </td>
                   <td className="text-center">{row.consignor || '—'}</td>
                   <td className="text-center">{row.consignee || '—'}</td>
@@ -891,6 +1104,15 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
                       className={`challan-table-input improved-input ${isLightMode ? 'light-mode' : 'dark-mode'}`}
                     />
                   </td>
+                  <td className="text-center">
+                    {(() => {
+                      const rowPaid = parseFloat(row.paid) || 0;
+                      if (rowPaid > 0) return '-';
+                      const rowToPay = parseFloat(row.to_pay) || 0;
+                      const amountCollected = parseFloat(row.amount_collected) || 0;
+                      return formatNumericValue(rowToPay - amountCollected);
+                    })()}
+                  </td>
                   <td>
                     <select
                       value={row.mode_of_collection}
@@ -898,20 +1120,9 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
                       className={`challan-table-input improved-input ${isLightMode ? 'light-mode' : 'dark-mode'}`}
                     >
                       <option value="Cash">Cash</option>
-                      <option value="UPI">UPI</option>
                       <option value="Bank Transfer">Bank Transfer</option>
-                      <option value="Cheque">Cheque</option>
                       <option value="Other">Other</option>
                     </select>
-                  </td>
-                  <td className="text-center challan-makeItCenter">
-                    <button
-                      type="button"
-                      onClick={() => removeRow(row.id)}
-                      className={`challan-delete-row-button improved-button ${isLightMode ? 'light-mode' : 'dark-mode'}`}
-                    >
-                      <IoTrash />
-                    </button>
                   </td>
                 </tr>
               ))}
@@ -919,14 +1130,9 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
           </table>
         </div>
 
-        {/* ✨ NEW: separate aesthetic totals section below the table */}
         {renderTotalsSection()}
 
         <div className="challan-add-more-container" style={{ overflowX: 'auto', marginTop: '25px'}}>
-          <button type="button" onClick={addMoreRows} className={`challan-add-more-button improved-button ${isLightMode ? 'light-mode' : 'dark-mode'}`}>
-            <IoAdd /> Add 5 More Rows
-          </button>
-
           <button
             type="button"
             onClick={handleAddPayments}
@@ -965,9 +1171,25 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
     );
   };
 
+  // ── Helper: main heading ──
+  const getHeading = () => {
+    if (activeTab === 'auto') return 'Payment Management';
+    if (activeTab === 'view') return 'View Payment';
+    if (activeTab === 'add') return builtyFetched ? 'Add Payment' : 'Add Payments';
+    if (activeTab === 'update') return 'Update Payment';
+    if (activeTab === 'delete') return 'Delete Payment';
+    return 'Payment Management';
+  };
+
   // ----- Main render -----
   return (
     <div>
+      {activeTab === 'auto' && loading && (
+        <div className="pm-container pm-light-mode" style={{ maxWidth: '1000px' }}>
+          <div className="pm-loading">Determining payment mode...</div>
+        </div>
+      )}
+
       {activeTab === 'add' && (
         <>
           <PopupAlert
@@ -1043,10 +1265,10 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
         </>
       )}
 
-      {(activeTab !== 'add' || challanFetched || builtyFetched) && (
+      {activeTab !== 'auto' && (activeTab !== 'add' || challanFetched || builtyFetched) && (
         <div
           className={`pm-container ${isLightMode ? 'pm-light-mode' : 'pm-dark-mode'}`}
-          style={{ maxWidth: activeTab === 'add' ? '1340px' : '1000px' }}
+          style={{ maxWidth: activeTab === 'add' ? '1380px' : '1000px' }}
         >
           <PopupAlert
             message={alert.message}
@@ -1058,12 +1280,7 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
           />
 
           <div className="pm-header">
-            <h1>
-              {activeTab === 'view' && 'View Payment'}
-              {activeTab === 'add' && builtyFetched ? 'Add Payment' : 'Add Payments'}
-              {activeTab === 'update' && 'Update Payment'}
-              {activeTab === 'delete' && 'Delete Payment'}
-            </h1>
+            <h1>{getHeading()}</h1>
           </div>
 
           <div className="pm-content">
@@ -1096,6 +1313,7 @@ const PaymentManagement = ({ isLightMode, modeOfView }) => {
                         onClick={() => {
                           setInvoiceNumber('');
                           setInvoiceDetails(null);
+                          setCrossingInput('NO');
                         }}
                         className="pm-button pm-secondary-button"
                       >
