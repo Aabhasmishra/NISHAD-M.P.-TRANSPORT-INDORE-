@@ -85,6 +85,53 @@ async function sendPaymentNotification(summary) {
   }
 }
 
+const formatMoney = (n) => `${n < 0 ? '-' : ''}₹${Math.abs(Number(n) || 0).toLocaleString('en-IN')}`;
+
+// Builty-wise payment notification (sent when a payment is added/updated)
+async function sendBuiltyPaymentNotification(record) {
+  try {
+    const toPay     = parseFloat(record.to_pay) || 0;
+    const paid      = parseFloat(record.paid) || 0;
+    const collected = parseFloat(record.amount_collected) || 0;
+    const isToPay   = paid === 0;                    // paid = 0 -> TO PAY builty
+    const amount    = isToPay ? toPay : paid;
+    const builtyNo  = String(record.gr_no).replace(/^GR0*/, '');
+
+    // First save = created and updated timestamps are identical
+    const isNew = record.payment_created_at &&
+      new Date(record.payment_created_at).getTime() === new Date(record.payment_updated_at).getTime();
+
+    const line1 = `${isToPay ? 'To Pay' : 'Paid'} ${formatMoney(amount)}  |  Collected ${formatMoney(collected)}`;
+    const line2 = [
+      record.mode_of_collection,
+      isToPay ? `Refund ${formatMoney(toPay - collected)}` : null,
+    ].filter(Boolean).join('  |  ');
+
+    await getMessaging().send({
+      notification: {
+        title: `🧾 Payment ${isNew ? 'Added' : 'Updated'} · Builty ${builtyNo}`,
+        body: [line1, line2].filter(Boolean).join('\n'),
+      },
+      android: {
+        priority: 'high',
+        notification: {
+          channelId: 'challan-alerts',
+          sound: 'default',
+          color: '#38a169',
+        },
+      },
+      data: {
+        gr_no: String(record.gr_no),
+        type: 'builty_payment',
+      },
+      topic: 'challan-alerts',
+    });
+    console.log(`✅ Builty payment notification sent: ${record.gr_no}`);
+  } catch (err) {
+    console.error('❌ Builty payment notification error:', err.message);
+  }
+}
+
 // Initialize all databases
 async function initialize() {
   try {
@@ -115,7 +162,7 @@ app.use((req, res, next) => {
 });
 
 // Import route modules
-const transportRoutes = require("./transportRoutes")(transportDB);
+const transportRoutes = require("./transportRoutes")(transportDB, sendBuiltyPaymentNotification);
 const customerRoutes = require("./customerRoutes")(customersDB);
 const transporterRoutes = require("./transporterRoutes")(transporterDB);
 const userRoutes = require("./userRoutes")(userDB);
