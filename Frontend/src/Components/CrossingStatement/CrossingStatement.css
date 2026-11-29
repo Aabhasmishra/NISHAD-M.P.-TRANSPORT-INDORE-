@@ -1,12 +1,13 @@
-/* Base Container Styles */
+/* =========================================================
+   Base Container
+   ========================================================= */
 .crossing-main-container {
   max-width: 1300px;
   margin: 0 auto;
-  padding: 25px 20px;
+  padding: 25px 22px 20px 22px;
   border-radius: 8px;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
   position: relative;
-  min-height: 500px;
 }
 
 .crossing-main-container.light-mode {
@@ -19,11 +20,36 @@
   color: #f7fafc;
 }
 
-/* Title Styles */
-.crossing-title {
+/* =========================================================
+   Header Panel: title (left) + inline label/input fields (right)
+   ========================================================= */
+.crossing-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px 30px;
+  flex-wrap: wrap;
   margin-bottom: 20px;
-  text-align: center;
-  font-size: 1.8rem;
+  padding: 18px 24px;
+  border-radius: 8px;
+  border: 1px solid;
+}
+
+.crossing-header-row.light-mode {
+  background-color: #f8f9fa;
+  border-color: #e2e8f0;
+}
+
+.crossing-header-row.dark-mode {
+  background-color: #3c4657;
+  border-color: #4a5568;
+}
+
+.crossing-title {
+  margin: 0;
+  font-size: 1.7rem;
+  line-height: 1.2;
+  text-align: left;
 }
 
 .crossing-title.light-mode {
@@ -34,58 +60,173 @@
   color: #f7fafc;
 }
 
-/* Search Container Styles */
-.crossing-search-container {
-  margin-bottom: 20px;
-  padding: 20px;
-  border-radius: 8px;
+.crossing-header-fields {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px 22px;
+  flex-wrap: wrap;
 }
 
-.crossing-search-container.light-mode {
-  background-color: #f8f9fa;
-  border: 1px solid #e2e8f0;
+/* Label and input share ONE line, same height */
+.crossing-field {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
 }
 
-.crossing-search-container.dark-mode {
-  background-color: #3c4657;
-  border: 1px solid #4a5568;
+.crossing-field-label {
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-.crossing-search-header {
-  margin-bottom: 15px;
-  text-align: center;
+.crossing-field-label.light-mode {
+  color: #444;
 }
 
-.crossing-search-header h3 {
-  margin: 0;
-  font-size: 1.3rem;
+.crossing-field-label.dark-mode {
+  color: #e2e8f0;
+}
+
+.crossing-field-input,
+.crossing-field-value {
+  height: 42px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  font-size: 16px;
+  min-width: 150px;
+}
+
+.crossing-field-input {
+  padding: 8px 12px;
+  border: 1px solid;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.crossing-field-input.light-mode {
+  background-color: #ffffff;
+  border-color: #ddd;
+  color: #333333;
+}
+
+.crossing-field-input.light-mode:focus {
+  border-color: #4a90e2;
+  box-shadow: 0 0 0 2px rgba(74, 144, 226, 0.2);
+  outline: none;
+}
+
+.crossing-field-input.dark-mode {
+  background-color: #4a5568;
+  border-color: #4a5568;
+  color: #f7fafc;
+  color-scheme: dark; /* keeps the date picker icon visible */
+}
+
+.crossing-field-input.dark-mode:focus {
+  border-color: #63b3ed;
+  box-shadow: 0 0 0 2px rgba(99, 179, 237, 0.3);
+  outline: none;
+}
+
+.crossing-field-input::placeholder {
+  opacity: 0.5;
+}
+
+.crossing-truck-input {
+  text-transform: uppercase;
+  letter-spacing: 1px;
   font-weight: 600;
 }
 
-.crossing-search-group {
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
+.crossing-truck-input::placeholder {
+  font-weight: 400;
 }
 
-.crossing-search-inputs {
+/* Read-only value (view / delete modes, and Crossing Number) */
+.crossing-field-value {
   display: flex;
-  gap: 15px;
-  align-items: flex-end;
-  flex-wrap: wrap;
+  align-items: center;
+  padding: 8px 14px;
+  font-weight: 600;
+  border: 1px solid;
+}
+
+.crossing-field-value.light-mode {
+  background-color: #ffffff;
+  border-color: #e2e8f0;
+  color: #333333;
+}
+
+.crossing-field-value.dark-mode {
+  background-color: #2d3748;
+  border-color: #4a5568;
+  color: #f7fafc;
+}
+
+/* Crossing Number: accent once generated */
+.crossing-number-value {
+  letter-spacing: 1px;
+}
+
+.crossing-number-value.light-mode {
+  background-color: #eaf2fc;
+  border-color: #4a90e2;
+  color: #2b6cb0;
+}
+
+.crossing-number-value.dark-mode {
+  background-color: #2d3748;
+  border-color: #63b3ed;
+  color: #90cdf4;
+}
+
+/* =========================================================
+   Search Bar: every label sits beside its input, all one row
+   ========================================================= */
+.crossing-search-bar {
+  display: flex;
+  align-items: center;
   justify-content: center;
+  gap: 14px 22px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+  padding: 16px 24px;
+  border-radius: 8px;
+  border: 1px solid;
+}
+
+.crossing-search-bar.light-mode {
+  background-color: #f8f9fa;
+  border-color: #e2e8f0;
+}
+
+.crossing-search-bar.dark-mode {
+  background-color: #3c4657;
+  border-color: #4a5568;
 }
 
 .crossing-search-field {
   display: flex;
-  flex-direction: column;
-  min-width: 150px;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.crossing-search-field-grow {
+  flex: 1 1 320px;
+}
+
+.crossing-search-field-year {
+  flex: 0 0 auto;
 }
 
 .crossing-search-label {
-  margin-bottom: 8px;
+  margin: 0;
   font-weight: 600;
   font-size: 0.9rem;
+  white-space: nowrap;
 }
 
 .crossing-search-label.light-mode {
@@ -96,31 +237,58 @@
   color: #e2e8f0;
 }
 
-.crossing-search-input, .crossing-search-select {
-  padding: 10px 12px;
-  border-radius: 4px;
+.crossing-search-input,
+.crossing-search-select {
+  padding: 8px 12px;
+  border-radius: 6px;
   font-size: 16px;
   border: 1px solid;
   height: 42px;
   box-sizing: border-box;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.crossing-search-input {
+  flex: 1;
+  min-width: 0;
   width: 100%;
 }
 
-.crossing-search-input.light-mode, .crossing-search-select.light-mode {
+.crossing-search-select {
+  width: 110px;
+}
+
+.crossing-search-input.light-mode,
+.crossing-search-select.light-mode {
   background-color: #ffffff;
   border-color: #ddd;
   color: #333333;
 }
 
-.crossing-search-input.dark-mode, .crossing-search-select.dark-mode {
+.crossing-search-input.light-mode:focus,
+.crossing-search-select.light-mode:focus {
+  border-color: #4a90e2;
+  box-shadow: 0 0 0 2px rgba(74, 144, 226, 0.2);
+  outline: none;
+}
+
+.crossing-search-input.dark-mode,
+.crossing-search-select.dark-mode {
   background-color: #4a5568;
   border-color: #4a5568;
   color: #f7fafc;
 }
 
+.crossing-search-input.dark-mode:focus,
+.crossing-search-select.dark-mode:focus {
+  border-color: #63b3ed;
+  box-shadow: 0 0 0 2px rgba(99, 179, 237, 0.3);
+  outline: none;
+}
+
 .crossing-search-button {
-  padding: 10px 16px;
-  border-radius: 4px;
+  padding: 0 20px;
+  border-radius: 6px;
   height: 42px;
   display: flex;
   align-items: center;
@@ -129,7 +297,7 @@
   border: none;
   cursor: pointer;
   font-weight: 600;
-  font-size: 0.9rem;
+  font-size: 0.95rem;
   min-width: 120px;
 }
 
@@ -147,143 +315,34 @@
   opacity: 0.9;
 }
 
-.crossing-search-icon {
-  font-size: 1.2rem;
-}
-
-.crossing-search-preview {
-  margin-top: 10px;
-  text-align: center;
-  font-size: 0.9rem;
-}
-
 .crossing-preview {
-  padding: 8px 16px;
-  border-radius: 4px;
-  display: inline-block;
+  display: flex;
+  align-items: center;
+  height: 42px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  gap: 5px;
 }
 
-.light-mode .crossing-preview {
+.crossing-preview.light-mode {
   background-color: #e9ecef;
   color: #495057;
 }
 
-.dark-mode .crossing-preview {
-  background-color: #4a5568;
+.crossing-preview.dark-mode {
+  background-color: #2d3748;
   color: #e2e8f0;
 }
 
-/* Form Container Styles */
-.crossing-form-container {
-  margin-bottom: 30px;
-}
-
-.crossing-input-box {
-  padding: 20px;
-  border-radius: 6px;
-  max-width: 500px;
-  margin: 0 auto;
-}
-
-.crossing-input-box.light-mode {
-  background-color: #f8f9fa;
-  border: 1px solid #e2e8f0;
-}
-
-.crossing-input-box.dark-mode {
-  background-color: #3c4657;
-  border: 1px solid #4a5568;
-}
-
-.crossing-form {
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-}
-
-.crossing-form-row {
-  display: flex;
-  gap: 20px;
-  flex-wrap: wrap;
-}
-
-.crossing-form-group {
-  display: flex;
-  align-items: center;
-  flex: 1;
-  min-width: 220px;
-}
-
-.crossing-form-label {
-  flex-shrink: 0;
-  min-width: 100px;
-  font-weight: 600;
-}
-
-.crossing-form-label.light-mode {
-  color: #444;
-}
-
-.crossing-form-label.dark-mode {
-  color: #e2e8f0;
-}
-
-.crossing-form-input {
-  flex: 1;
-  padding: 10px;
-  border-radius: 4px;
-  font-size: 16px;
-  border: 1px solid;
-  min-height: 40px;
-}
-
-.crossing-form-input.light-mode {
-  background-color: #ffffff;
-  border-color: #ddd;
-  color: #333333;
-}
-
-.crossing-form-input.light-mode:focus {
-  border-color: #4a90e2;
-  box-shadow: 0 0 0 2px rgba(74, 144, 226, 0.2);
-  outline: none;
-}
-
-.crossing-form-input.dark-mode {
-  background-color: #4a5568;
-  border-color: #4a5568;
-  color: #f7fafc;
-}
-
-.crossing-form-input.dark-mode:focus {
-  border-color: #63b3ed;
-  box-shadow: 0 0 0 2px rgba(99, 179, 237, 0.3);
-  outline: none;
-}
-
-.crossing-form-value {
-  padding: 10px;
-  min-height: 40px;
-  display: flex;
-  align-items: center;
-  flex: 1;
-  border-radius: 4px;
-}
-
-.crossing-form-value.light-mode {
-  background-color: #f8f9fa;
-  color: #333333;
-}
-
-.crossing-form-value.dark-mode {
-  background-color: #3c4657;
-  color: #f7fafc;
-}
-
-/* Table Styles */
+/* =========================================================
+   Table Styles (unchanged)
+   ========================================================= */
 .crossing-table-container {
   overflow-x: auto;
-  margin-bottom: 20px;
+  margin-bottom: 10px;
 }
 
 .crossing-table {
@@ -359,34 +418,59 @@
   color: #333333;
 }
 
+.crossing-table-input.light-mode:focus {
+  border-color: #4a90e2;
+  box-shadow: 0 0 0 2px rgba(74, 144, 226, 0.2);
+  outline: none;
+}
+
 .crossing-table-input.dark-mode {
   background-color: #4a5568;
   border-color: #4a5568;
   color: #f7fafc;
 }
 
+.crossing-table-input.dark-mode:focus {
+  border-color: #63b3ed;
+  box-shadow: 0 0 0 2px rgba(99, 179, 237, 0.3);
+  outline: none;
+}
+
 .text-center {
   text-align: center;
 }
 
-/* Button Styles */
-.crossing-add-more-container, .crossing-submit-container {
+/* =========================================================
+   Bottom Actions: buttons together, centred, in ONE row
+   ========================================================= */
+.crossing-actions {
   display: flex;
+  align-items: center;
   justify-content: center;
-  margin-top: 15px;
   gap: 15px;
+  margin-top: 10px;
 }
 
-.crossing-add-more-button, .crossing-submit-button, .crossing-delete-button {
-  padding: 10px 20px;
-  border-radius: 4px;
+.crossing-add-more-button,
+.crossing-submit-button,
+.crossing-delete-button {
+  padding: 11px 22px;
+  border-radius: 6px;
   cursor: pointer;
   font-size: 16px;
-  transition: background-color 0.3s;
+  font-weight: 600;
+  transition: background-color 0.3s, opacity 0.2s;
   border: none;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
+}
+
+.crossing-add-more-button:hover,
+.crossing-submit-button:hover,
+.crossing-delete-button:hover {
+  opacity: 0.9;
 }
 
 .crossing-add-more-button.light-mode {
@@ -419,7 +503,8 @@
   color: white;
 }
 
-.crossing-submit-button:disabled, .crossing-delete-button:disabled {
+.crossing-submit-button:disabled,
+.crossing-delete-button:disabled {
   opacity: 0.7;
   cursor: not-allowed;
 }
@@ -437,7 +522,9 @@
   color: #f56565;
 }
 
-/* Loading Styles */
+/* =========================================================
+   Loading + Modal (unchanged)
+   ========================================================= */
 .crossing-loading-overlay {
   position: fixed;
   top: 0;
@@ -545,59 +632,99 @@
   background-color: #c82333;
 }
 
+/* =========================================================
+   Responsive
+   ========================================================= */
+@media (max-width: 1100px) {
+  /* Title on top, fields centred below it */
+  .crossing-header-row {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .crossing-title {
+    text-align: center;
+  }
+
+  .crossing-header-fields {
+    justify-content: center;
+  }
+}
+
 @media (max-width: 768px) {
   .crossing-main-container {
     padding: 15px 10px;
   }
-  
-  .crossing-title {
-    font-size: 1.5rem;
+
+  .crossing-header-row,
+  .crossing-search-bar {
+    padding: 14px;
   }
-  
-  .crossing-search-inputs {
+
+  .crossing-title {
+    font-size: 1.4rem;
+  }
+
+  /* Fields stack, but each label stays beside its own input */
+  .crossing-header-fields {
     flex-direction: column;
     align-items: stretch;
+    width: 100%;
   }
-  
+
+  .crossing-field,
   .crossing-search-field {
     width: 100%;
   }
-  
-  .crossing-form-row {
+
+  .crossing-field-label,
+  .crossing-search-label {
+    min-width: 115px;
+  }
+
+  .crossing-field-input,
+  .crossing-field-value {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .crossing-search-bar {
     flex-direction: column;
-    gap: 15px;
+    align-items: stretch;
   }
-  
-  .crossing-form-group {
-    min-width: 100%;
-    flex-direction: column;
-    align-items: flex-start;
+
+  .crossing-search-field-grow,
+  .crossing-search-field-year {
+    flex: none;
   }
-  
-  .crossing-form-label {
-    min-width: auto;
-    margin-bottom: 5px;
+
+  .crossing-search-select {
+    flex: 1;
+    width: auto;
   }
-  
-  .crossing-form-input,
-  .crossing-form-value {
-    width: 100%;
+
+  .crossing-preview {
+    justify-content: center;
   }
-  
+
   .crossing-table th, .crossing-table td {
     padding: 8px;
     font-size: 0.9rem;
   }
-  
-  .crossing-add-more-container, .crossing-submit-container {
-    flex-direction: column;
-    align-items: center;
+
+  /* Buttons stay in one row, sharing the width equally */
+  .crossing-actions {
+    gap: 10px;
   }
-  
-  .crossing-add-more-button, .crossing-submit-button, .crossing-delete-button {
-    width: 100%;
-    max-width: 300px;
-    justify-content: center;
+
+  .crossing-add-more-button,
+  .crossing-submit-button,
+  .crossing-delete-button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 10px 12px;
+    font-size: 0.9rem;
+    text-align: center;
   }
 }
 
@@ -605,21 +732,47 @@
   .crossing-table {
     font-size: 0.8rem;
   }
-  
+
   .crossing-table th, .crossing-table td {
     padding: 6px 4px;
   }
-  
+
+  .crossing-field-label,
+  .crossing-search-label {
+    min-width: 95px;
+    font-size: 0.85rem;
+  }
+
+  .crossing-add-more-button,
+  .crossing-submit-button,
+  .crossing-delete-button {
+    font-size: 0.8rem;
+    gap: 6px;
+  }
+
   .crossing-modal-content {
     padding: 20px;
     margin: 10px;
   }
-  
+
   .crossing-modal-actions {
     flex-direction: column;
   }
-  
+
   .crossing-modal-actions button {
     width: 100%;
+  }
+}
+
+/* =========================================================
+   Print
+   ========================================================= */
+@media print {
+  .crossing-main-container .no-print {
+    display: none !important;
+  }
+
+  .crossing-main-container {
+    box-shadow: none;
   }
 }
