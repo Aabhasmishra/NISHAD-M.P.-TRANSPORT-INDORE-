@@ -27,8 +27,20 @@ const App = () => {
   const updateStateFromURL = () => {
     const params = new URLSearchParams(window.location.search);
     const component = params.get('component') || 'InvoiceGenerator';
-    const mode = params.get('mode') || 'add';
+    const modeParam = params.get('mode');
     const gr = params.get('gr') || null;
+
+    // For PaymentManagement with a GR but no explicit mode, use 'auto'
+    // so the component determines add vs update based on payment status
+    let mode;
+    if (component === 'PaymentManagement' && gr && !modeParam) {
+      mode = 'auto';
+    } else if (component === 'PaymentManagement' && modeParam === 'auto') {
+      mode = 'auto';
+    } else {
+      mode = modeParam || 'add';
+    }
+
     setActiveComponent(component);
     setModeOfView(mode);
     setInvoiceGrNumber(gr);
@@ -59,8 +71,6 @@ const App = () => {
   }
 
   // --- PUBLIC ROUTE: Expense Management ---
-  // The component handles its own login (reads the userData cookie and
-  // renders <LoginSignup /> when no session exists). No prop is required.
   if (currentPath === '/ExpenseManagement') {
     return <ExpenseManagement currentUser={currentUser} isLightMode={isLightMode} />;
   }
@@ -99,7 +109,7 @@ const App = () => {
     updateURL(component, mode, null);
   };
 
-  // Callbacks for InvoiceGenerator to update URL
+  // Callbacks for InvoiceGenerator / PaymentManagement to update URL
   const handleModeChange = (newMode) => {
     setModeOfView(newMode);
     updateURL(activeComponent, newMode, invoiceGrNumber);
@@ -107,6 +117,7 @@ const App = () => {
 
   const handleGrChange = (newGr) => {
     setInvoiceGrNumber(newGr);
+    // Keep the current mode (if it's 'auto', leave it as auto so refresh re-determines)
     updateURL(activeComponent, modeOfView, newGr);
   };
 
@@ -165,12 +176,14 @@ const App = () => {
           key={`PaymentManagement-${modeOfView}`}
           isLightMode={isLightMode}
           modeOfView={modeOfView}
+          initialGrNumber={invoiceGrNumber}
+          onGrChange={handleGrChange}
         />;
       case 'FreightPayment':
-        return <FreightPayment 
+        return <FreightPayment
           key={`FreightPayment-${modeOfView}`}
           isLightMode={isLightMode}
-          modeOfView={modeOfView}
+          currentUser={currentUser.type}
         />;
       case 'ExpenseManagement':
         return <ExpenseManagement currentUser={currentUser} isLightMode={isLightMode} />;
