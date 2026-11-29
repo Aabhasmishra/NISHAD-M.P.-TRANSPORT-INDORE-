@@ -5,24 +5,11 @@ import BASE_URL from "../../config";
 import PopupAlert from '../PopupAlert/PopupAlert';
 import { FiChevronUp, FiChevronDown } from 'react-icons/fi';
 
-// Normalize for case/whitespace-safe matching.
 const normalizeTruckNo = (t) => (t || '').toString().trim().toUpperCase();
 
-/**
- * Convert an ISO timestamp (e.g. "2026-10-14T18:30:00.000Z") OR a
- * "YYYY-MM-DD" string into the "YYYY-MM-DD" string that <input type="date">
- * expects, using the USER'S LOCAL timezone.
- *
- * Why this is needed:
- *   The backend stores IST-midnight dates as UTC. So "15-10-2026 00:00 IST"
- *   is returned as "2026-10-14T18:30:00.000Z". Splitting the ISO string on
- *   'T' returns "2026-10-14" — one day off. Parsing with `new Date(...)`
- *   and reading LOCAL date parts gives the correct "2026-10-15".
- */
 const toDateInputValue = (val) => {
   if (val === null || val === undefined || val === '') return '';
   const str = String(val);
-  // Already a plain calendar date — pass through untouched.
   if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
   const d = new Date(str);
   if (isNaN(d.getTime())) return '';
@@ -52,13 +39,13 @@ const buildRowFromChallan = (challanNo, map) => {
 };
 
 const FreightPayment = ({ isLightMode, currentUser }) => {
+  // 'Admin' → full view. Everyone else → restricted view (up to Balance Indore).
+  const isAdmin = String(currentUser || '').toLowerCase() === 'admin';
+
   const [rows, setRows] = useState([]);
   const [allNumbers, setAllNumbers] = useState([]);
   const [challanMap, setChallanMap] = useState({});
-  const [transporterCache, setTransporterCache] = useState({}); // truck -> {owner_name, id_number}
-
-  // Map<normalizedTruckNo, fullVehicleNumberStringFromDB>
-  // null while /transporters/all is still loading.
+  const [transporterCache, setTransporterCache] = useState({});
   const [knownTrucks, setKnownTrucks] = useState(null);
 
   const [visibleCount, setVisibleCount] = useState(10);
@@ -66,14 +53,12 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
   const [isExporting, setIsExporting] = useState(false);
   const [recentlySaved, setRecentlySaved] = useState(false);
 
-  // Sorting state — default is challan_no descending (current behaviour).
   const [sortConfig, setSortConfig] = useState({ key: 'challan_no', direction: 'desc' });
 
   const tableContainerRef = useRef(null);
-
   const rowsRef = useRef([]);
   const saveTimersRef = useRef({});
-  const fetchedTrucksRef = useRef(new Set()); // dedupe transporter lookups
+  const fetchedTrucksRef = useRef(new Set());
 
   useEffect(() => { rowsRef.current = rows; }, [rows]);
 
@@ -81,7 +66,6 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
   const showAlert = (message, type = 'info') => setAlert({ message, type, show: true });
   const hideAlert = () => setAlert({ message: '', type: 'info', show: false });
 
-  // ---------- number helpers ----------
   const cleanNum = (val) => {
     if (val === null || val === undefined || val === '') return null;
     const num = Number(val);
@@ -92,18 +76,10 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
   const inputVal = (val) => cleanNum(val) ?? '';
   const displayVal = (val) => cleanNum(val) ?? '-';
 
-  /**
-   * Format for display in the Excel export.
-   * Handles BOTH:
-   *   - "YYYY-MM-DD"  → "DD-MM-YYYY"  (without touching Date → no TZ drift)
-   *   - ISO timestamp → converted to local DD-MM-YYYY
-   */
   const formatDateForDisplay = (dateStr) => {
     if (!dateStr) return '-';
     const isoMatch = String(dateStr).match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (isoMatch) {
-      return `${isoMatch[3]}-${isoMatch[2]}-${isoMatch[1]}`;
-    }
+    if (isoMatch) return `${isoMatch[3]}-${isoMatch[2]}-${isoMatch[1]}`;
     const d = new Date(dateStr);
     if (isNaN(d.getTime())) return dateStr;
     const day = String(d.getDate()).padStart(2, '0');
@@ -157,7 +133,7 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ---------- STEP 1: Fetch /transporters/all → build map of known trucks ----------
+  // ---------- Fetch all transporters ----------
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -172,9 +148,7 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
           if (!t.vehicle_number) return;
           t.vehicle_number.split(' | ').forEach(v => {
             const key = normalizeTruckNo(v);
-            if (key && !map.has(key)) {
-              map.set(key, t.vehicle_number);
-            }
+            if (key && !map.has(key)) map.set(key, t.vehicle_number);
           });
         });
         setKnownTrucks(map);
@@ -185,7 +159,6 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
     return () => { cancelled = true; };
   }, []);
 
-  // ---------- Derived driver info ----------
   const getDriverName = (row) => {
     const key = normalizeTruckNo(row.vehicle);
     if (!key) return 'NA';
@@ -197,11 +170,10 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
     return transporterCache[key]?.id_number || 'NA';
   };
 
-  // ---------- Per-row derived values ----------
   const getRowCalculated = (row) => {
-    const totalFreight       = Number(row.total_freight) || 0;
-    const advanceDeduction   = Number(row.advance_deduction) || 0;
-    const freightRaipur      = Number(row.freight_raipur) || 0;
+    const totalFreight     = Number(row.total_freight) || 0;
+    const advanceDeduction = Number(row.advance_deduction) || 0;
+    const freightRaipur    = Number(row.freight_raipur) || 0;
     const balanceIndore = totalFreight - advanceDeduction - freightRaipur;
 
     const toPay = Number(row.to_pay) || 0;
@@ -212,13 +184,10 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
     return { balanceIndore, totalAmount, pl };
   };
 
-  // ---------- Sort helpers ----------
   const getSortValue = (row, key) => {
     switch (key) {
-      case 'challan_no':
-        return row.challan_no || '';
-      case 'vehicle':
-        return normalizeTruckNo(row.vehicle);
+      case 'challan_no': return row.challan_no || '';
+      case 'vehicle': return normalizeTruckNo(row.vehicle);
       case 'driver_name': {
         const k = normalizeTruckNo(row.vehicle);
         return (transporterCache[k]?.owner_name || 'NA').toUpperCase();
@@ -227,32 +196,19 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
         const k = normalizeTruckNo(row.vehicle);
         return (transporterCache[k]?.id_number || 'NA').toUpperCase();
       }
-      case 'weight':
-        return Number(row.weight) || 0;
-      case 'total_freight':
-        return Number(row.total_freight) || 0;
-      case 'advance_deduction':
-        return Number(row.advance_deduction) || 0;
-      case 'freight_raipur':
-        return Number(row.freight_raipur) || 0;
-      case 'balance_indore':
-        return getRowCalculated(row).balanceIndore;
-      case 'transaction_date':
-        return row.transaction_date || '';
-      case 'transaction_id':
-        return (row.transaction_id || '').toUpperCase();
-      case 'to_pay':
-        return Number(row.to_pay) || 0;
-      case 'paid':
-        return Number(row.paid) || 0;
-      case 'total_amount':
-        return getRowCalculated(row).totalAmount;
-      case 'crossing':
-        return Number(row.crossing) || 0;
-      case 'pl':
-        return getRowCalculated(row).pl;
-      default:
-        return '';
+      case 'weight': return Number(row.weight) || 0;
+      case 'total_freight': return Number(row.total_freight) || 0;
+      case 'advance_deduction': return Number(row.advance_deduction) || 0;
+      case 'freight_raipur': return Number(row.freight_raipur) || 0;
+      case 'balance_indore': return getRowCalculated(row).balanceIndore;
+      case 'transaction_date': return row.transaction_date || '';
+      case 'transaction_id': return (row.transaction_id || '').toUpperCase();
+      case 'to_pay': return Number(row.to_pay) || 0;
+      case 'paid': return Number(row.paid) || 0;
+      case 'total_amount': return getRowCalculated(row).totalAmount;
+      case 'crossing': return Number(row.crossing) || 0;
+      case 'pl': return getRowCalculated(row).pl;
+      default: return '';
     }
   };
 
@@ -265,9 +221,6 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
     });
   };
 
-  // Sorted list of ALL challan numbers based on current sortConfig.
-  // Uses rowsRef.current so we don't re-sort on every keystroke/edit —
-  // only when sortConfig / challanMap / transporterCache change.
   const sortedNumbers = useMemo(() => {
     if (allNumbers.length === 0) return [];
     if (!sortConfig.key) return allNumbers;
@@ -286,18 +239,13 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
       const aEmpty = av === null || av === undefined || av === '';
       const bEmpty = bv === null || bv === undefined || bv === '';
       if (aEmpty && bEmpty) return 0;
-      if (aEmpty) return 1;   // empties always at the bottom
+      if (aEmpty) return 1;
       if (bEmpty) return -1;
 
       let cmp;
-      if (typeof av === 'number' && typeof bv === 'number') {
-        cmp = av - bv;
-      } else {
-        cmp = String(av).localeCompare(String(bv), undefined, {
-          numeric: true,
-          sensitivity: 'base',
-        });
-      }
+      if (typeof av === 'number' && typeof bv === 'number') cmp = av - bv;
+      else cmp = String(av).localeCompare(String(bv), undefined, { numeric: true, sensitivity: 'base' });
+
       return sortConfig.direction === 'asc' ? cmp : -cmp;
     });
 
@@ -305,7 +253,6 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allNumbers, sortConfig, challanMap, transporterCache]);
 
-  // ---------- Rebuild visible rows from sortedNumbers ----------
   useEffect(() => {
     if (sortedNumbers.length === 0) return;
     setRows(prev => {
@@ -317,7 +264,6 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sortedNumbers, visibleCount, challanMap]);
 
-  // ---------- STEP 2: For each visible truck, fetch full details ----------
   useEffect(() => {
     if (knownTrucks === null) return;
 
@@ -372,7 +318,6 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, knownTrucks]);
 
-  // ---------- Infinite scroll ----------
   const handleTableScroll = (e) => {
     const el = e.currentTarget;
     if (el.scrollTop + el.clientHeight >= el.scrollHeight - 120) {
@@ -400,7 +345,6 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
     balance_indore: 0, to_pay: 0, paid: 0, total_amount: 0, crossing: 0, pl: 0
   });
 
-  // ---------- Auto-save (debounced per row, silent) ----------
   const saveRowNow = async (challanNo) => {
     const row = rowsRef.current.find(r => r.challan_no === challanNo);
     if (!row || !row.exists) return;
@@ -418,6 +362,8 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
       paid:              row.paid || 0,
       crossing:          row.crossing || 0,
       plpl:              pl,
+      driver_name:       getDriverName(row),
+      driver_pan:        getDriverPan(row),
       freight_created_at: new Date().toISOString(),
     };
 
@@ -470,7 +416,7 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ---------- Excel download (no totals row) ----------
+  // ---------- Excel export ----------
   const handleDownloadExcel = async () => {
     setIsExporting(true);
     try {
@@ -481,7 +427,8 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
         views: [{ state: 'frozen', ySplit: 1 }],
       });
 
-      ws.columns = [
+      // Base columns (visible to every user).
+      const baseColumns = [
         { header: 'Index',            key: 'index',             width: 7  },
         { header: 'Challan No',       key: 'challan_no',        width: 14 },
         { header: 'Vehicle',          key: 'vehicle',           width: 14 },
@@ -492,14 +439,20 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
         { header: 'Advance/Deduct',   key: 'advance_deduction', width: 15 },
         { header: 'Freight Raipur',   key: 'freight_raipur',    width: 13 },
         { header: 'Balance Indore',   key: 'balance_indore',    width: 13 },
-        { header: 'Txn Date',         key: 'transaction_date',  width: 13 },
-        { header: 'Txn ID',           key: 'transaction_id',    width: 16 },
-        { header: 'To Pay',           key: 'to_pay',            width: 11 },
-        { header: 'Paid',             key: 'paid',              width: 11 },
-        { header: 'Total',            key: 'total_amount',      width: 11 },
-        { header: 'Crossing',         key: 'crossing',          width: 11 },
-        { header: 'P/L',              key: 'pl',                width: 11 },
       ];
+
+      // Admin-only columns (everything after Balance Indore).
+      const adminColumns = [
+        { header: 'Txn Date',   key: 'transaction_date', width: 13 },
+        { header: 'Txn ID',     key: 'transaction_id',   width: 16 },
+        { header: 'To Pay',     key: 'to_pay',           width: 11 },
+        { header: 'Paid',       key: 'paid',             width: 11 },
+        { header: 'Total',      key: 'total_amount',     width: 11 },
+        { header: 'Crossing',   key: 'crossing',         width: 11 },
+        { header: 'P/L',        key: 'pl',               width: 11 },
+      ];
+
+      ws.columns = isAdmin ? [...baseColumns, ...adminColumns] : baseColumns;
 
       const headerRow = ws.getRow(1);
       headerRow.height = 26;
@@ -515,7 +468,6 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
         };
       });
 
-      // Export respects the current on-screen sort order.
       const rowsByNo = new Map(rows.map(r => [r.challan_no, r]));
       const exportRows = sortedNumbers.map(no =>
         rowsByNo.get(no) || buildRowFromChallan(no, challanMap)
@@ -523,7 +475,8 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
 
       exportRows.forEach((row, i) => {
         const { balanceIndore, totalAmount, pl } = getRowCalculated(row);
-        const excelRow = ws.addRow({
+
+        const baseData = {
           index: i + 1,
           challan_no: row.challan_no,
           vehicle: row.vehicle || '-',
@@ -534,6 +487,9 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
           advance_deduction: cleanNum(row.advance_deduction) ?? '',
           freight_raipur: cleanNum(row.freight_raipur) ?? '',
           balance_indore: cleanNum(balanceIndore) ?? '',
+        };
+
+        const adminData = {
           transaction_date: row.transaction_date ? formatDateForDisplay(row.transaction_date) : '',
           transaction_id: row.transaction_id || '',
           to_pay: cleanNum(row.to_pay) ?? '',
@@ -541,7 +497,9 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
           total_amount: cleanNum(totalAmount) ?? '',
           crossing: cleanNum(row.crossing) ?? '',
           pl: cleanNum(pl) ?? '',
-        });
+        };
+
+        const excelRow = ws.addRow(isAdmin ? { ...baseData, ...adminData } : baseData);
         excelRow.height = 20;
         excelRow.alignment = { vertical: 'middle', horizontal: 'center' };
 
@@ -551,8 +509,11 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
           });
         }
 
-        const plCell = excelRow.getCell('pl');
-        plCell.font = { bold: true, color: { argb: pl < 0 ? 'FFDC2626' : 'FF059669' } };
+        // P/L colour styling only applies to admin (column may not exist otherwise).
+        if (isAdmin) {
+          const plCell = excelRow.getCell('pl');
+          plCell.font = { bold: true, color: { argb: pl < 0 ? 'FFDC2626' : 'FF059669' } };
+        }
 
         excelRow.eachCell(cell => {
           cell.border = {
@@ -564,7 +525,6 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
         });
       });
 
-      // Filename: Freight_DD-MM-YYYY.xlsx
       const today = new Date();
       const dd   = String(today.getDate()).padStart(2, '0');
       const mm   = String(today.getMonth() + 1).padStart(2, '0');
@@ -596,16 +556,9 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
       value={inputVal(row[field])}
       onChange={(e) => handleChange(row.challan_no, field, e.target.value)}
       onKeyDown={(e) => {
-        // Block ↑ / ↓ from incrementing / decrementing the value.
-        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-          e.preventDefault();
-        }
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.preventDefault();
       }}
-      onWheel={(e) => {
-        // Blur on wheel so the browser doesn't scroll-change the value.
-        // The blur lets the parent container scroll normally instead.
-        e.currentTarget.blur();
-      }}
+      onWheel={(e) => { e.currentTarget.blur(); }}
       disabled={!row.exists}
       className={`fr-table-input ${isLightMode ? 'light-mode' : 'dark-mode'}`}
     />
@@ -690,13 +643,17 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
                   {renderSortableTh('advance_deduction', 'Advance/Deduct')}
                   {renderSortableTh('freight_raipur', 'Freight Raipur')}
                   {renderSortableTh('balance_indore', 'Balance Indore')}
-                  {renderSortableTh('transaction_date', 'Txn Date')}
-                  {renderSortableTh('transaction_id', 'Txn ID')}
-                  {renderSortableTh('to_pay', 'To Pay')}
-                  {renderSortableTh('paid', 'Paid')}
-                  {renderSortableTh('total_amount', 'Total')}
-                  {renderSortableTh('crossing', 'Crossing')}
-                  {renderSortableTh('pl', 'P/L')}
+                  {isAdmin && (
+                    <>
+                      {renderSortableTh('transaction_date', 'Txn Date')}
+                      {renderSortableTh('transaction_id', 'Txn ID')}
+                      {renderSortableTh('to_pay', 'To Pay')}
+                      {renderSortableTh('paid', 'Paid')}
+                      {renderSortableTh('total_amount', 'Total')}
+                      {renderSortableTh('crossing', 'Crossing')}
+                      {renderSortableTh('pl', 'P/L')}
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -727,37 +684,41 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
                         {displayVal(balanceIndore)}
                       </td>
 
-                      <td>
-                        <input
-                          type="date"
-                          value={row.transaction_date}
-                          onChange={(e) => handleChange(row.challan_no, 'transaction_date', e.target.value)}
-                          disabled={isMissing}
-                          className={`fr-table-input ${isLightMode ? 'light-mode' : 'dark-mode'}`}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          type="text"
-                          value={row.transaction_id}
-                          onChange={(e) => handleChange(row.challan_no, 'transaction_id', e.target.value)}
-                          disabled={isMissing}
-                          className={`fr-table-input ${isLightMode ? 'light-mode' : 'dark-mode'}`}
-                        />
-                      </td>
+                      {isAdmin && (
+                        <>
+                          <td>
+                            <input
+                              type="date"
+                              value={row.transaction_date}
+                              onChange={(e) => handleChange(row.challan_no, 'transaction_date', e.target.value)}
+                              disabled={isMissing}
+                              className={`fr-table-input ${isLightMode ? 'light-mode' : 'dark-mode'}`}
+                            />
+                          </td>
+                          <td>
+                            <input
+                              type="text"
+                              value={row.transaction_id}
+                              onChange={(e) => handleChange(row.challan_no, 'transaction_id', e.target.value)}
+                              disabled={isMissing}
+                              className={`fr-table-input ${isLightMode ? 'light-mode' : 'dark-mode'}`}
+                            />
+                          </td>
 
-                      <td className="text-center">{row.to_pay ? Number(row.to_pay).toString() : '-'}</td>
-                      <td className="text-center">{row.paid ? Number(row.paid).toString() : '-'}</td>
+                          <td className="text-center">{row.to_pay ? Number(row.to_pay).toString() : '-'}</td>
+                          <td className="text-center">{row.paid ? Number(row.paid).toString() : '-'}</td>
 
-                      <td className={`text-center fr-auto-calc ${isLightMode ? 'light-mode' : 'dark-mode'}`}>
-                        {displayVal(totalAmount)}
-                      </td>
+                          <td className={`text-center fr-auto-calc ${isLightMode ? 'light-mode' : 'dark-mode'}`}>
+                            {displayVal(totalAmount)}
+                          </td>
 
-                      <td>{renderNumberInput(row, 'crossing')}</td>
+                          <td>{renderNumberInput(row, 'crossing')}</td>
 
-                      <td className={`text-center fr-auto-calc ${pl < 0 ? 'fr-negative' : 'fr-positive'} ${isLightMode ? 'light-mode' : 'dark-mode'}`}>
-                        {displayVal(pl)}
-                      </td>
+                          <td className={`text-center fr-auto-calc ${pl < 0 ? 'fr-negative' : 'fr-positive'} ${isLightMode ? 'light-mode' : 'dark-mode'}`}>
+                            {displayVal(pl)}
+                          </td>
+                        </>
+                      )}
                     </tr>
                   );
                 })}
@@ -771,12 +732,16 @@ const FreightPayment = ({ isLightMode, currentUser }) => {
                     <td className="text-center">{displayVal(totals.advance_deduction)}</td>
                     <td className="text-center">{displayVal(totals.freight_raipur)}</td>
                     <td className="text-center">{displayVal(totals.balance_indore)}</td>
-                    <td colSpan="2"></td>
-                    <td className="text-center">{displayVal(totals.to_pay)}</td>
-                    <td className="text-center">{displayVal(totals.paid)}</td>
-                    <td className="text-center">{displayVal(totals.total_amount)}</td>
-                    <td className="text-center">{displayVal(totals.crossing)}</td>
-                    <td className="text-center">{displayVal(totals.pl)}</td>
+                    {isAdmin && (
+                      <>
+                        <td colSpan="2"></td>
+                        <td className="text-center">{displayVal(totals.to_pay)}</td>
+                        <td className="text-center">{displayVal(totals.paid)}</td>
+                        <td className="text-center">{displayVal(totals.total_amount)}</td>
+                        <td className="text-center">{displayVal(totals.crossing)}</td>
+                        <td className="text-center">{displayVal(totals.pl)}</td>
+                      </>
+                    )}
                   </tr>
                 )}
               </tbody>
