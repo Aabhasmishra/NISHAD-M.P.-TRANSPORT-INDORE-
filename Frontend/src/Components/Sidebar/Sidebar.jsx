@@ -485,12 +485,12 @@ export default function SidebarComponent({
         }
       ]
     },
-    ...(isAdmin ? [{
+    {
       key: "freight",
       label: "Freight Payment",
       icon: <AiOutlineTruck className="sidebar-link-icon" />,
       onClick: () => handleComponentClick('FreightPayment', 'view')
-    }] : []),
+    },
     {
       key: "expense",
       label: "Expense Management",
