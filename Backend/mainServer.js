@@ -132,6 +132,46 @@ async function sendBuiltyPaymentNotification(record) {
   }
 }
 
+// Freight-completed notification: one variable per line
+async function sendFreightNotification(d) {
+  const lines = [
+    `Challan No: ${d.challanNo}`,
+    `Vehicle: ${d.vehicle}`,
+    `Driver Name: ${d.driverName}`,
+    `Driver PAN: ${d.driverPan}`,
+    `Weight: ${formatINR(d.weight)}`,
+    `Total Freight: ${formatMoney(d.totalFreight)}`,
+    `Advance/Deduct: ${formatMoney(d.advanceDeduction)}`,
+    `Freight Raipur: ${formatMoney(d.freightRaipur)}`,
+    `Balance Indore: ${formatMoney(d.balanceIndore)}`,
+  ];
+
+  try {
+    await getMessaging().send({
+      notification: {
+        title: `🚚 Freight ${d.isUpdate ? 'Updated' : 'Completed'} · Challan ${d.challanNo}`,
+        body: lines.join('\n'),
+      },
+      android: {
+        priority: 'high',
+        notification: {
+          channelId: 'challan-alerts',
+          sound: 'default',
+          color: '#ed8936',
+        },
+      },
+      data: {
+        challan_no: String(d.challanNo),
+        type: 'freight_completed',
+      },
+      topic: 'challan-alerts',
+    });
+    console.log(`✅ Freight notification sent: ${d.challanNo}`);
+  } catch (err) {
+    console.error('❌ Freight notification error:', err.message);
+  }
+}
+
 // Initialize all databases
 async function initialize() {
   try {
@@ -166,7 +206,7 @@ const transportRoutes = require("./transportRoutes")(transportDB, sendBuiltyPaym
 const customerRoutes = require("./customerRoutes")(customersDB);
 const transporterRoutes = require("./transporterRoutes")(transporterDB);
 const userRoutes = require("./userRoutes")(userDB);
-const challanRoutes = require("./challanRoutes")(challanDB, sendChallanNotification, sendPaymentNotification);
+const challanRoutes = require("./challanRoutes")(challanDB, sendChallanNotification, sendPaymentNotification, sendFreightNotification);
 const crossingRoutes = require("./crossingRoutes")(crossingDB);
 const otherRoutes = require("./otherRoutes")(otherDB);
 const expenseRoutes = require("./expenseRoutes")(expenseDB);
