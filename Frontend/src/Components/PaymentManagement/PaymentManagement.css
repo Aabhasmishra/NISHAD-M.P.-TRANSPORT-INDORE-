@@ -38,49 +38,6 @@
   color: #e2e8f0;
 }
 
-.pm-tab-buttons {
-  display: flex;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 15px;
-}
-
-.pm-tab-button {
-  padding: 10px 20px;
-  background-color: #edf2f7;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 500;
-  transition: all 0.3s ease;
-  color: #4a5568;
-}
-
-.pm-dark-mode .pm-tab-button {
-  background-color: #2d3748;
-  color: #cbd5e0;
-}
-
-.pm-tab-button:hover {
-  background-color: #e2e8f0;
-  transform: translateY(-2px);
-}
-
-.pm-dark-mode .pm-tab-button:hover {
-  background-color: #4a5568;
-}
-
-.pm-tab-button.active {
-  background-color: #4299e1;
-  color: white;
-  box-shadow: 0 4px 6px rgba(66, 153, 225, 0.3);
-}
-
-.pm-dark-mode .pm-tab-button.active {
-  background-color: #3182ce;
-}
-
 .pm-content {
   background-color: white;
   padding: 25px;
@@ -198,15 +155,16 @@
   box-shadow: 0 4px 8px rgba(66, 153, 225, 0.3);
 }
 
+/* Print button — green (matches the inline style used in the JSX) */
 .pm-print-button {
-  background-color: #4299e1;
+  background-color: #28a745;
   color: white;
 }
 
 .pm-print-button:hover:not(:disabled) {
-  background-color: #3182ce;
+  background-color: #218838;
   transform: translateY(-2px);
-  box-shadow: 0 4px 8px rgba(66, 225, 95, 0.3);
+  box-shadow: 0 4px 8px rgba(40, 167, 69, 0.3);
 }
 
 .pm-secondary-button {
@@ -239,8 +197,7 @@
   box-shadow: 0 4px 8px rgba(229, 62, 62, 0.3);
 }
 
-.pm-invoice-details, 
-.pm-payment-details {
+.pm-invoice-details {
   margin: 25px 0;
   padding: 20px;
   border-radius: 8px;
@@ -248,14 +205,12 @@
   border-left: 4px solid #4299e1;
 }
 
-.pm-dark-mode .pm-invoice-details,
-.pm-dark-mode .pm-payment-details {
+.pm-dark-mode .pm-invoice-details {
   background-color: #2d3748;
   border-left-color: #63b3ed;
 }
 
-.pm-invoice-details h3, 
-.pm-payment-details h3 {
+.pm-invoice-details h3 {
   margin-top: 0;
   margin-bottom: 15px;
   padding-bottom: 10px;
@@ -264,8 +219,7 @@
   font-size: 20px;
 }
 
-.pm-dark-mode .pm-invoice-details h3,
-.pm-dark-mode .pm-payment-details h3 {
+.pm-dark-mode .pm-invoice-details h3 {
   border-bottom-color: #4a5568;
   color: #e2e8f0;
 }
@@ -329,7 +283,7 @@
 }
 
 .pm-payment-form {
-  margin-top: 25px;
+  margin-top: 29px;
   padding: 20px;
   border-radius: 8px;
   background-color: #f7fafc;
@@ -423,8 +377,10 @@
   border-color: #4a5568;
 }
 
-/* Title row styled like a table header */
+/* Title row styled like a table header, flex to align the dot */
 .pm-totals-section-title {
+  display: flex;
+  align-items: center;
   padding: 15px 20px;
   font-size: 14px;
   font-weight: 700;
@@ -439,6 +395,22 @@
   background-color: #1a202c;
   border-bottom-color: #4a5568;
   color: #a0aec0;
+}
+
+/* Small colored dot next to the title — previously rendered as an
+   invisible empty span because there was no CSS rule for it. */
+.pm-totals-section-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #4299e1;
+  margin-right: 10px;
+}
+
+.pm-dark-mode .pm-totals-section-dot {
+  background-color: #63b3ed;
 }
 
 /* 4-Column Grid (acts like the table body) */
@@ -511,24 +483,20 @@
   .pm-container {
     padding: 15px;
   }
-  
+
   .pm-content {
     padding: 15px;
   }
-  
-  .pm-tab-buttons {
-    flex-wrap: wrap;
-  }
-  
+
   .pm-search-container {
     flex-direction: column;
     align-items: stretch;
   }
-  
+
   .pm-detail-grid {
     grid-template-columns: 1fr;
   }
-  
+
   .pm-form-actions,
   .pm-confirm-actions {
     flex-direction: column;
