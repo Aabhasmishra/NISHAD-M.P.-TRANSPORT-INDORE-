@@ -1,6 +1,6 @@
 const challanDB = require('./challanDB');
 
-module.exports = (transportDB) => {
+module.exports = (transportDB, sendBuiltyPaymentNotification) => {
   const router = require('express').Router();
   const puppeteer = require("puppeteer");
 
@@ -71,6 +71,8 @@ module.exports = (transportDB) => {
     try {
       const record = await transportDB.updatePaymentInfo(req.params.grNo, req.body);
       if (record) {
+        // Notify app users, but not when a payment is being deleted (delete sends no mode)
+        if (req.body.modeOfCollection) sendBuiltyPaymentNotification?.(record);
         res.json({
           success: true,
           message: "Payment information updated successfully",
