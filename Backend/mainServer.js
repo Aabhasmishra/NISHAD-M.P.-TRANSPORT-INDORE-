@@ -87,46 +87,69 @@ async function sendPaymentNotification(summary) {
 
 const formatMoney = (n) => `${n < 0 ? '-' : ''}₹${Math.abs(Number(n) || 0).toLocaleString('en-IN')}`;
 
-// Builty-wise payment notification (sent when a payment is added/updated)
-async function sendBuiltyPaymentNotification(record) {
+// Builty payment notification – receives a BATCH of changed builties
+async function sendBuiltyBatchNotification(items) {
   try {
-    const toPay     = parseFloat(record.to_pay) || 0;
-    const paid      = parseFloat(record.paid) || 0;
-    const collected = parseFloat(record.amount_collected) || 0;
-    const isToPay   = paid === 0;                    // paid = 0 -> TO PAY builty
-    const amount    = isToPay ? toPay : paid;
-    const builtyNo  = String(record.gr_no).replace(/^GR0*/, '');
+    const n = items.length;
+    let title, body, gr = '';
 
-    // First save = created and updated timestamps are identical
-    const isNew = record.payment_created_at &&
-      new Date(record.payment_created_at).getTime() === new Date(record.payment_updated_at).getTime();
+    const line = (it) => {
+      if (it.kind === 'crossing') return `${it.grNo} · Crossing`;
+      if (it.kind === 'crossing_removed') return `${it.grNo} · Crossing removed`;
+      return `${it.grNo} · ${formatMoney(it.collected)} · ${it.mode || '-'} (${it.kind === 'added' ? 'new' : 'updated'})`;
+    };
 
-    const line1 = `${isToPay ? 'To Pay' : 'Paid'} ${formatMoney(amount)}  |  Collected ${formatMoney(collected)}`;
-    const line2 = [
-      record.mode_of_collection,
-      isToPay ? `Refund ${formatMoney(toPay - collected)}` : null,
-    ].filter(Boolean).join('  |  ');
+    if (n === 1) {
+      const it = items[0];
+      gr = it.rawGrNo;
+      if (it.kind === 'crossing' || it.kind === 'crossing_removed') {
+        title = `🧾 Builty ${it.grNo} · ${it.kind === 'crossing' ? 'Marked Crossing' : 'Crossing Removed'}`;
+        body = `To Pay ${formatMoney(it.toPay)}  |  Paid ${formatMoney(it.paid)}`;
+      } else {
+        const isToPay = it.paid === 0;
+        const amount = isToPay ? it.toPay : it.paid;
+        title = `🧾 Payment ${it.kind === 'added' ? 'Added' : 'Updated'} · Builty ${it.grNo}`;
+        body = [
+          `${isToPay ? 'To Pay' : 'Paid'} ${formatMoney(amount)}  |  Collected ${formatMoney(it.collected)}`,
+          [it.mode, isToPay ? `Refund ${formatMoney(it.toPay - it.collected)}` : null].filter(Boolean).join('  |  '),
+        ].filter(Boolean).join('\n');
+      }
+    } else {
+      const added = items.filter(i => i.kind === 'added').length;
+      const updated = items.filter(i => i.kind === 'updated').length;
+      const crossing = items.filter(i => i.kind.startsWith('crossing')).length;
+      const totalCollected = items
+        .filter(i => i.kind === 'added' || i.kind === 'updated')
+        .reduce((s, i) => s + i.collected, 0);
+
+      const summary = [
+        added ? `${added} added` : null,
+        updated ? `${updated} updated` : null,
+        crossing ? `${crossing} crossing` : null,
+      ].filter(Boolean).join(' · ');
+
+      const MAX_LINES = 5;
+      const shown = items.slice(0, MAX_LINES).map(line);
+      if (n > MAX_LINES) shown.push(`+${n - MAX_LINES} more`);
+
+      title = `🧾 ${n} Builty Payments · Last 10 min`;
+      body = [summary, `Collected ${formatMoney(totalCollected)}`, '────────────', ...shown].join('\n');
+    }
 
     await getMessaging().send({
-      notification: {
-        title: `🧾 Payment ${isNew ? 'Added' : 'Updated'} · Builty ${builtyNo}`,
-        body: [line1, line2].filter(Boolean).join('\n'),
-      },
+      notification: { title, body },
       android: {
         priority: 'high',
-        notification: {
-          channelId: 'challan-alerts',
-          sound: 'default',
-          color: '#38a169',
-        },
+        notification: { channelId: 'challan-alerts', sound: 'default', color: '#38a169' },
       },
       data: {
-        gr_no: String(record.gr_no),
         type: 'builty_payment',
+        count: String(n),
+        ...(gr ? { gr_no: gr } : {}),
       },
       topic: 'challan-alerts',
     });
-    console.log(`✅ Builty payment notification sent: ${record.gr_no}`);
+    console.log(`✅ Builty payment notification sent (${n} builty)`);
   } catch (err) {
     console.error('❌ Builty payment notification error:', err.message);
   }
@@ -201,8 +224,18 @@ app.use((req, res, next) => {
   next();
 });
 
+const createBuiltyNotificationQueue = require("./builtyNotificationQueue");
+const builtyQueue = createBuiltyNotificationQueue(sendBuiltyBatchNotification); // 10-min window
+const transportRoutes = require("./transportRoutes")(transportDB, builtyQueue);
+
+// Send any pending notifications before the server stops (pm2 restart / Ctrl+C)
+const flushAndExit = async () => {
+  try { await builtyQueue.flush(); } finally { process.exit(0); }
+};
+process.on('SIGTERM', flushAndExit);
+process.on('SIGINT', flushAndExit);
+
 // Import route modules
-const transportRoutes = require("./transportRoutes")(transportDB, sendBuiltyPaymentNotification);
 const customerRoutes = require("./customerRoutes")(customersDB);
 const transporterRoutes = require("./transporterRoutes")(transporterDB);
 const userRoutes = require("./userRoutes")(userDB);
