@@ -1,6 +1,6 @@
 const challanDB = require('./challanDB');
 
-module.exports = (transportDB, sendBuiltyPaymentNotification) => {
+module.exports = (transportDB, builtyQueue) => {
   const router = require('express').Router();
   const puppeteer = require("puppeteer");
 
@@ -69,10 +69,12 @@ module.exports = (transportDB, sendBuiltyPaymentNotification) => {
   // Update payment information
   router.put('/transport-records/:grNo/payment', async (req, res) => {
     try {
+      // Snapshot BEFORE the update so we can detect real changes
+      const before = await transportDB.getTransportRecord(req.params.grNo);
       const record = await transportDB.updatePaymentInfo(req.params.grNo, req.body);
       if (record) {
-        // Notify app users, but not when a payment is being deleted (delete sends no mode)
-        if (req.body.modeOfCollection) sendBuiltyPaymentNotification?.(record);
+        // Queue only if amount/mode really changed (delete sends no mode -> skipped)
+        if (req.body.modeOfCollection) builtyQueue?.track(before, record);
         res.json({
           success: true,
           message: "Payment information updated successfully",
@@ -90,8 +92,11 @@ module.exports = (transportDB, sendBuiltyPaymentNotification) => {
   // Update status information
   router.put('/transport-records/:grNo/status', async (req, res) => {
     try {
+      const before = await transportDB.getTransportRecord(req.params.grNo);
       const record = await transportDB.updateStatusInfo(req.params.grNo, req.body);
       if (record) {
+        // Only crossing changes are notification-worthy (payment_status is ignored)
+        if (req.body.crossingStatus !== undefined) builtyQueue?.track(before, record);
         res.json({
           success: true,
           message: "Status information updated successfully"
