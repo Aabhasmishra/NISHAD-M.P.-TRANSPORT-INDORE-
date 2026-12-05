@@ -15,6 +15,15 @@ import MyLogo2 from "../../Images/Logo2.png";
 import { MdOutlineReceiptLong } from "react-icons/md";
 import "./Sidebar.css";
 
+export const buildChallanDeepLink = (challanNo, mode = 'view') => {
+  const base = window.location.origin + window.location.pathname;
+  const params = new URLSearchParams();
+  params.set('component', 'Challan');
+  params.set('mode', mode);
+  if (challanNo) params.set('challan', challanNo);
+  return `${base}?${params.toString()}`;
+};
+
 // Thin sidebar (always visible when extended is closed)
 const ThinSidebar = ({ isLightMode, onToggleExtended, onOpenComponent, onOpenLink }) => {
   return (
@@ -185,7 +194,7 @@ export default function SidebarComponent({
   currentUser, 
   onItemClick, 
   onThemeChange,
-  onLogout           // 👈 NEW: logout handler passed from App.jsx
+  onLogout
 }) {
   const [isExtendedOpen, setIsExtendedOpen] = useState(false);
   const [openSubmenus, setOpenSubmenus] = useState({});
@@ -477,11 +486,17 @@ export default function SidebarComponent({
           icon: <FaFileAlt />,
           onClick: () => handleComponentClick('PPR', 'view')
         },
-        {   // <-- add this new item
+        {
           label: "Today's Booking",
           href: "#",
           icon: <FaCalendarAlt />,
           onClick: () => handleComponentClick('TODAY', 'view')
+        },
+        {
+          label: "Challan Report",
+          href: "#",
+          icon: <FaFileAlt />,
+          onClick: () => handleComponentClick('CHR', 'view')
         }
       ]
     },
@@ -503,7 +518,6 @@ export default function SidebarComponent({
       icon: isLightMode ? <FaMoon className="sidebar-link-icon" /> : <FaSun className="sidebar-link-icon" />,
       onClick: () => onThemeChange()
     },
-    // 👇 NEW: Logout item (always last)
     {
       key: "logout",
       label: "Logout",
@@ -539,7 +553,7 @@ export default function SidebarComponent({
                   isSubmenuOpen={openSubmenus[item.key]}
                   onClick={() => item.onClick ? item.onClick() : toggleSubmenu(item.key)}
                   isLightMode={isLightMode}
-                  isLogout={item.key === "logout"}   // 👈 NEW
+                  isLogout={item.key === "logout"}
                 />
               ))}
             </div>
