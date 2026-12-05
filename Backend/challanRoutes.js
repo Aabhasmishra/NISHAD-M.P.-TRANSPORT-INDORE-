@@ -169,6 +169,41 @@ module.exports = (challanDB, sendChallanNotification, sendPaymentNotification, s
     }
   });
 
+  // Challan Report for a date range
+  router.get('/challan/report', async (req, res) => {
+    try {
+      const { from, to } = req.query;
+
+      if (!from || !to) {
+        return res.status(400).json({
+          success: false,
+          error: 'Both "from" and "to" query parameters are required (format: YYYY-MM-DD)',
+        });
+      }
+
+      const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+      if (!dateRegex.test(from) || !dateRegex.test(to)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Invalid date format. Both "from" and "to" must be YYYY-MM-DD',
+        });
+      }
+
+      if (from > to) {
+        return res.status(400).json({
+          success: false,
+          error: '"from" date cannot be later than "to" date',
+        });
+      }
+
+      const report = await challanDB.getChallanReport(from, to);
+      res.json({ success: true, ...report });
+    } catch (err) {
+      console.error('Challan report error:', err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
   // Get challan(s) – includes all freight fields
   router.get('/challan', async (req, res) => {
     try {
