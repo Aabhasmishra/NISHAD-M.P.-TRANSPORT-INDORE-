@@ -11,7 +11,7 @@ const IoPrint = () => <svg stroke="currentColor" fill="currentColor" strokeWidth
 const IoCreate = () => <svg stroke="currentColor" fill="currentColor" strokeWidth="0" viewBox="0 0 512 512" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M448 360.2V163.8c3.3-1.9 6.6-3.8 9.6-6 22.2-16.3 35.4-41.8 35.4-69.8 0-49.2-40.1-89.3-89.3-89.3-31.5 0-59.5 16.5-75.6 41.3-16.2-24.8-44.1-41.3-75.6-41.3C123.1 0 83 40.1 83 89.3c0 28 13.1 53.5 35.4 69.8 3 2.2 6.3 4.1 9.6 6v196.3c-3.3 1.9-6.6 3.8-9.6 6C123.1 369.2 110 394.7 110 422.7c0 49.2 40.1 89.3 89.3 89.3 31.5 0 59.5-16.5 75.6-41.3 16.2 24.8 44.1 41.3 75.6 41.3 49.2 0 89.3-40.1 89.3-89.3 0-28-13.1-53.5-35.4-69.8-3-2.2-6.3-4.1-9.6-6zM256 314.7c-49.2 0-89.3-40.1-89.3-89.3s40.1-89.3 89.3-89.3 89.3 40.1 89.3 89.3-40.1 89.3-89.3 89.3z"></path></svg>;
 const IoEdit = () => <svg stroke="currentColor" fill="currentColor" strokeWidth="0" viewBox="0 0 512 512" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M384 224v184a40 40 0 01-40 40H104a40 40 0 01-40-40V168a40 40 0 0140-40h167.48M336 64h112v112M224 288L440 72"></path></svg>;
 
-const Challan = ({ isLightMode, modeOfView, currentUser }) => {
+const Challan = ({ isLightMode, modeOfView, currentUser, initialChallanNo, onChallanChange }) => {
     // Form states
     const [formData, setFormData] = useState({
         date: new Date().toISOString().split("T")[0],
@@ -44,7 +44,7 @@ const Challan = ({ isLightMode, modeOfView, currentUser }) => {
     const [originalTruckNo, setOriginalTruckNo] = useState('');
     const [stationList, setStationList] = useState([]);
     const [loadingStations, setLoadingStations] = useState(true);
-    
+
     // Popup Alert State
     const [alert, setAlert] = useState({ message: '', type: 'info', show: false });
     const [confirmAlert, setConfirmAlert] = useState({ message: '', show: false, onConfirm: null });
@@ -118,6 +118,7 @@ const Challan = ({ isLightMode, modeOfView, currentUser }) => {
             setMode('view');
             setChallanEditMode(false);
             setSearchTerm("");
+            if (onChallanChange) onChallanChange(null);   // clear challan param from URL
             }}
             className={`back-to-search-button challan-back-to-search-button ${isLightMode ? "light-mode" : "dark-mode"}`}
         >
@@ -133,6 +134,43 @@ const Challan = ({ isLightMode, modeOfView, currentUser }) => {
         numericPart = numericPart.replace(/^0+/, '');
         if (!numericPart) return ''; 
         return `${yearPrefix}CH${numericPart.padStart(5, '0')}`;
+    };
+
+    // --- NEW: parse a full challan number (e.g. "23CH00001") back into searchTerm + searchYear ---
+    const parseChallanNo = (challanNoStr) => {
+        if (!challanNoStr) return null;
+        const trimmed = challanNoStr.trim().toUpperCase();
+
+        // Standard format: YYCH#####
+        const match = trimmed.match(/^(\d{2})CH(\d+)$/);
+        if (match) {
+            const yearPrefix = parseInt(match[1], 10);
+            const numPart = match[2].replace(/^0+/, '') || '0';
+
+            const currentYear = new Date().getFullYear();
+            const currentCentury = Math.floor(currentYear / 100) * 100;
+            let fullYear = currentCentury + yearPrefix;
+            if (fullYear > currentYear + 1) {
+                fullYear -= 100;
+            }
+
+            return {
+                searchTerm: numPart,
+                searchYear: fullYear,
+                formattedChallanNo: `${match[1]}CH${match[2].padStart(5, '0')}`
+            };
+        }
+
+        // Fallback: extract digits and use current year
+        const numPart = trimmed.replace(/[^0-9]/g, '').replace(/^0+/, '');
+        if (!numPart) return null;
+
+        const currentYear = new Date().getFullYear();
+        return {
+            searchTerm: numPart,
+            searchYear: currentYear,
+            formattedChallanNo: formatChallanNo(numPart, currentYear)
+        };
     };
 
     // Format builty number for display
@@ -202,7 +240,6 @@ const Challan = ({ isLightMode, modeOfView, currentUser }) => {
                 if (mode === 'add') {
                     const expectedCombinedStatus = mode === 'update' ? `${challanNo} - ${formData.truck_no}` : null;
                     const statusCheck = await checkBuiltyStatuses(expectedCombinedStatus);
-                    // console.log(expectedCombinedStatus, statusCheck);
                     if (statusCheck.isAssigned) {
                         setProblematicBuiltyNo(statusCheck.builtyNo);
                         return statusCheck.builtyNo;
@@ -225,7 +262,6 @@ const Challan = ({ isLightMode, modeOfView, currentUser }) => {
                 }
             } catch (err) {
                 showAlert(`${err.message}`, 'error');
-                // Optionally reset row if fetch fails
             }
         };
 
@@ -277,7 +313,6 @@ const Challan = ({ isLightMode, modeOfView, currentUser }) => {
             if (allowedStatus && currentStatus === allowedStatus) {
             continue;
             }
-            // Otherwise, the builty is assigned to a different challan/truck
             return { isAssigned: true, builtyNo, assignedTo: currentStatus };
         }
         } catch (err) {
@@ -335,13 +370,11 @@ const Challan = ({ isLightMode, modeOfView, currentUser }) => {
             }
 
             // --- Clean empty rows first ---
-            // Remove rows that have no builty_no (working backwards to avoid index issues)
             for (let i = rows.length - 1; i >= 0; i--) {
                 if (!rows[i].builty_no || rows[i].builty_no.trim() === '') {
                     deleteRow(i);
                 }
             }
-            // Recalculate filledRows and builtyNos after cleanup
             const filledRows = rows.filter(row => row.builty_no);
             if (filledRows.length === 0) {
                 throw new Error('Please add at least one builty number.');
@@ -355,7 +388,6 @@ const Challan = ({ isLightMode, modeOfView, currentUser }) => {
             }
 
             // --- Builty status check with the OLD combined status ---
-            // For update mode, the existing builty status is "challanNo - originalTruckNo"
             const oldCombinedStatus = mode === 'update' ? `${challanNo} - ${originalTruckNo}` : null;
             const statusCheck = await checkBuiltyStatuses(oldCombinedStatus);
             if (statusCheck.isAssigned) {
@@ -379,6 +411,11 @@ const Challan = ({ isLightMode, modeOfView, currentUser }) => {
             const data = await response.json();
             const newChallanNo = data.challan_no || challanNo;
             setChallanNo(newChallanNo);
+
+            // 👇 NEW: push the created/updated challan number into the URL
+            if (onChallanChange && newChallanNo) {
+                onChallanChange(newChallanNo);
+            }
 
             // For update mode, update removed builty statuses back to NOT SHIPPED
             if (mode === 'update' && removedBuiltyNos.length > 0) {
@@ -437,6 +474,7 @@ const Challan = ({ isLightMode, modeOfView, currentUser }) => {
 
         showAlert('Challan deleted successfully.', 'success');
         resetForm();
+        if (onChallanChange) onChallanChange(null);   // 👈 clear URL param after delete
 
         } catch (err) {
         showAlert(`Error: ${err.message}`, 'error');
@@ -446,14 +484,11 @@ const Challan = ({ isLightMode, modeOfView, currentUser }) => {
     });
     };
 
-    const handleSearch = async (e) => {
-        e.preventDefault();
+    // --- NEW: shared fetch function used by both handleSearch and deep-link auto-search ---
+    const fetchChallan = async (formattedChallanNo) => {
         setIsLoading(true);
         setHasFetchedData(false);
         try {
-            const formattedChallanNo = formatChallanNo(searchTerm, searchYear);
-            if (!formattedChallanNo) throw new Error('Invalid challan number format.');
-
             const response = await fetch(`${BASE_URL}/challan?challan_no=${formattedChallanNo}`);
             if (!response.ok) throw new Error('Challan not found.');
             
@@ -472,7 +507,6 @@ const Challan = ({ isLightMode, modeOfView, currentUser }) => {
             setChallanNo(data.challan_no);
             setHasFetchedData(true);
             
-            // Set challanEditMode based on current mode
             if (mode === 'update') {
                 setChallanEditMode(true);
             } else {
@@ -486,6 +520,31 @@ const Challan = ({ isLightMode, modeOfView, currentUser }) => {
             setIsLoading(false);
         }
     };
+
+    const handleSearch = async (e) => {
+        e.preventDefault();
+        const formattedChallanNo = formatChallanNo(searchTerm, searchYear);
+        if (!formattedChallanNo) {
+            showAlert('Invalid challan number format.', 'error');
+            return;
+        }
+        // 👇 update URL with the searched challan number
+        if (onChallanChange) onChallanChange(formattedChallanNo);
+        await fetchChallan(formattedChallanNo);
+    };
+
+    // --- NEW: Auto-search when the component is opened via a deep link ---
+    useEffect(() => {
+        if (modeOfView !== 'add' && initialChallanNo) {
+            const parsed = parseChallanNo(initialChallanNo);
+            if (parsed) {
+                setSearchTerm(parsed.searchTerm);
+                setSearchYear(parsed.searchYear);
+                fetchChallan(parsed.formattedChallanNo);
+            }
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [modeOfView, initialChallanNo]);
 
     const calculateTotals = () => {
         return rows.reduce((totals, row) => {
@@ -508,7 +567,6 @@ const Challan = ({ isLightMode, modeOfView, currentUser }) => {
             return currentRows;
         }
         
-        // Add empty rows to reach minimum
         const emptyRowsNeeded = minRows - currentRowCount;
         const lastIndex = currentRowCount;
         
@@ -534,7 +592,6 @@ const Challan = ({ isLightMode, modeOfView, currentUser }) => {
 
     // Print functionality
 const handlePrint = () => {
-    // Ensure at least 30 rows for printing (original minimum)
     const rowsForPrint = ensureMinimumRows(rows, 30);
     
     const hasData = rows.some(row => row.builty_no);
@@ -546,7 +603,6 @@ const handlePrint = () => {
     let printContent = '';
     
     if (!needsPagination) {
-        // ≤30 rows: single table with 30 rows + total row (original behavior)
         const tableRowsHtml = rowsForPrint.slice(0, 30).map((row, idx) => `
             <tr class="challan-table-row print-row">
                 <td class="text-center">${row.index}</td>
@@ -590,7 +646,6 @@ const handlePrint = () => {
             </div>
         `;
     } else {
-        // >30 rows: split into two tables
         const firstPageRows = rowsForPrint.slice(0, 31);
         const secondPageRows = rowsForPrint.slice(31);
         
@@ -632,7 +687,6 @@ const handlePrint = () => {
         
         printContent = `
             <div class="challan-print-content">
-                <!-- First page: header box + first table (31 rows, no total) -->
                 ${printRef.current.querySelector('.challan-box-container').outerHTML}
                 <div class="challan-table-container">
                     <table class="challan-table">
@@ -648,10 +702,8 @@ const handlePrint = () => {
                     </table>
                 </div>
                 
-                <!-- Force page break before second table -->
                 <div style="page-break-before: always;"></div>
                 
-                <!-- Second page: second table (remaining rows + total) with top margin -->
                 <div class="challan-table-container second-page-table">
                     <table class="challan-table">
                         <thead>
@@ -824,8 +876,6 @@ const handlePrint = () => {
                     }
                     .text-center { text-align: center; }
                     .no-print { display: none !important; }
-                    
-                    /* Second page table top margin is applied via inline style on container */
                 }
             </style>
         </head>
@@ -853,6 +903,7 @@ const handlePrint = () => {
         setChallanEditMode(true);
         setHasFetchedData(true);
         setShowAddViewUpdateButtons(false);
+        if (onChallanChange) onChallanChange(null);   // 👈 clear URL when creating new
     };
 
     const handleUpdate = () => {
@@ -860,16 +911,16 @@ const handlePrint = () => {
             setMode('update');
             setChallanEditMode(true);
             setShowAddViewUpdateButtons(false);
+            if (onChallanChange) onChallanChange(challanNo);   // 👈 keep challan in URL
         }
     };
 
     const handleDeleteMode = () => {
-        // console.log(challanNo);
         if (challanNo) {
             setMode('delete');
             setChallanEditMode(false);
             setShowAddViewUpdateButtons(false);
-            // console.log(mode, challanEditMode, showAddViewUpdateButtons);
+            if (onChallanChange) onChallanChange(challanNo);   // 👈 keep challan in URL
         }
     };
 
@@ -893,7 +944,6 @@ const handlePrint = () => {
                         onSubmit={handleSearch}
                         className={`invoice-search-form challan-search-form ${isLightMode ? "light-mode" : "dark-mode"}`}
                         >
-                        {/* Challan Number Input */}
                         <input
                             type="text"
                             placeholder="Enter Challan Number"
@@ -903,7 +953,6 @@ const handlePrint = () => {
                             className={`invoice-search-input ${isLightMode ? "light-mode" : "dark-mode"}`}
                         />
 
-                        {/* Year Dropdown */}
                         <select
                             value={searchYear}
                             onChange={(e) => setSearchYear(e.target.value)}
@@ -916,7 +965,6 @@ const handlePrint = () => {
                             ))}
                         </select>
 
-                        {/* Preview Box */}
                         <div
                             className={`invoice-search-input challan-search-preview ${isLightMode ? "light-mode" : "dark-mode"}`}
                             style={{
@@ -929,7 +977,6 @@ const handlePrint = () => {
                             : "Preview"}
                         </div>
 
-                        {/* Search Button */}
                         <button
                             type="submit"
                             className={`invoice-search-button challan-search-button ${isLightMode ? "light-mode" : "dark-mode"}`}
@@ -944,7 +991,6 @@ const handlePrint = () => {
 
             {(mode === "add" || hasFetchedData) && (
             <div className={`challan-main-container ${isLightMode ? 'light-mode' : 'dark-mode'}`}>
-                {/* Popup Alert Component */}
                 <PopupAlert
                     message={alert.message}
                     type={alert.type}
@@ -954,7 +1000,6 @@ const handlePrint = () => {
                     position="top-right"
                 />
                 
-                {/* Confirm Alert Component */}
                 {confirmAlert.show && (
                     <div className="modal-overlay">
                         <div className={`modal-content ${isLightMode ? 'light-mode' : 'dark-mode'}`}>
@@ -978,7 +1023,6 @@ const handlePrint = () => {
 
                 {(mode === 'add' || hasFetchedData) && (
                     <div>
-                        {/* Print content reference */}
                         <div ref={printRef} className="challan-print-content">
                             <div className={`challan-box-container ${isLightMode ? 'light-mode' : 'dark-mode'}`}>
                                 <div className={`challan-input-box ${isLightMode ? 'light-mode' : 'dark-mode'}`}>
@@ -1190,7 +1234,6 @@ const handlePrint = () => {
                             </div>
                         )}
 
-                        {/* Action buttons for view mode */}
                         {(mode === 'view' || showAddViewUpdateButtons) && (
                             <div className={`challan-action-buttons ${isLightMode ? 'light-mode' : 'dark-mode'}`}>
                                 <button 
