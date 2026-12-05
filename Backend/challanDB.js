@@ -289,6 +289,154 @@ async function getLatestChallan() {
   return rows[0]?.challan_no || null;
 }
 
+// Challan Report for a date range
+async function getChallanReport(fromDate, toDate) {
+  // 1. Fetch all challans whose (user-entered) date falls in the range.
+  //    We only look at rows whose `date` is a clean YYYY-MM-DD string so the
+  //    string comparison below is always correct (frontend always sends
+  //    `new Date().toISOString().split("T")[0]`).
+  const { rows: challans } = await pool.query(
+    `SELECT challan_no, date, truck_no, from_location, destination, builty_no
+     FROM challan
+     WHERE date ~ '^\\d{4}-\\d{2}-\\d{2}$'
+       AND date BETWEEN $1 AND $2
+     ORDER BY date DESC, challan_no DESC`,
+    [fromDate, toDate]
+  );
+
+  if (challans.length === 0) {
+    return {
+      from: fromDate,
+      to: toDate,
+      challanCount: 0,
+      challans: [],
+      totals: {
+        total_builty: 0,
+        crossing_count: 0,
+        to_pay: 0,
+        paid: 0,
+        amount_collected: 0,
+        refund: 0,
+      },
+    };
+  }
+
+  // 2. Split builty_no into individual GR numbers and remember the map
+  const challanToGRs = {};
+  const allGRs = [];
+  for (const ch of challans) {
+    const grs = (ch.builty_no || '')
+      .split('|')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    challanToGRs[ch.challan_no] = grs;
+    allGRs.push(...grs);
+  }
+
+  // 3. Fetch every related builty in a single query
+  const uniqueGRs = [...new Set(allGRs)];
+  const builtyMap = {};
+  if (uniqueGRs.length > 0) {
+    const placeholders = uniqueGRs.map((_, i) => `$${i + 1}`).join(',');
+    const { rows: builties } = await pool.query(
+      `SELECT gr_no, to_pay, paid, amount_collected, crossing_status
+       FROM transport_records
+       WHERE gr_no IN (${placeholders})`,
+      uniqueGRs
+    );
+    for (const b of builties) {
+      builtyMap[b.gr_no] = b;
+    }
+  }
+
+  // 4. Same regex PaymentManagement uses to recognise a locked crossing
+  const CX_NUMBER_REGEX = /^\d{2}CX\d{5}$/;
+  const isCrossing = (status) => {
+    if (!status) return false;
+    return status === 'YES' || CX_NUMBER_REGEX.test(status);
+  };
+
+  // 5. Build one row per challan
+  const report = challans.map((ch) => {
+    const grs = challanToGRs[ch.challan_no] || [];
+
+    // "26CH00046" → "46", "26CH52025" → "52025", "26CH00111" → "111"
+    const shortNo = ch.challan_no.replace(/^\d{2}CH0*/, '') || '0';
+
+    let toPay = 0;
+    let paid = 0;
+    let collected = 0;
+    let refund = 0;
+    let crossingCount = 0;
+
+    for (const gr of grs) {
+      const b = builtyMap[gr];
+      if (!b) continue;
+
+      const rowToPay = parseFloat(b.to_pay) || 0;
+      const rowPaid = parseFloat(b.paid) || 0;
+      const amtColl = parseFloat(b.amount_collected) || 0;
+
+      // To Pay / Paid totals are always summed (across all builties)
+      toPay += rowToPay;
+      paid += rowPaid;
+
+      if (isCrossing(b.crossing_status)) {
+        // Builty is in a crossing statement → only counts toward crossing_count
+        crossingCount += 1;
+      } else if (rowPaid === 0) {
+        // TO PAY builty that isn't crossing → counts toward collected & refund
+        collected += amtColl;
+        refund += rowToPay - amtColl;
+      }
+    }
+
+    return {
+      challan_no: ch.challan_no,        // full form: "26CH00046"
+      challan_no_short: shortNo,        // display form: "46"
+      date: ch.date,
+      truck_no: ch.truck_no,
+      from_location: ch.from_location,
+      destination: ch.destination,
+      total_builty: grs.length,
+      crossing_count: crossingCount,
+      to_pay: toPay,
+      paid: paid,
+      amount_collected: collected,
+      refund: refund,
+    };
+  });
+
+  // 6. Totals row for the footer
+  const totals = report.reduce(
+    (acc, r) => {
+      acc.total_builty += r.total_builty;
+      acc.crossing_count += r.crossing_count;
+      acc.to_pay += r.to_pay;
+      acc.paid += r.paid;
+      acc.amount_collected += r.amount_collected;
+      acc.refund += r.refund;
+      return acc;
+    },
+    {
+      total_builty: 0,
+      crossing_count: 0,
+      to_pay: 0,
+      paid: 0,
+      amount_collected: 0,
+      refund: 0,
+    }
+  );
+
+  return {
+    from: fromDate,
+    to: toDate,
+    challanCount: report.length,
+    challans: report,
+    totals,
+  };
+}
+
 process.on('SIGINT', async () => {
   await pool.end();
   process.exit(0);
@@ -305,5 +453,6 @@ module.exports = {
   inspectDatabase,
   getTodayChallans,
   getChallansForPeriod,
-  getLatestChallan
+  getLatestChallan,
+  getChallanReport,
 };
