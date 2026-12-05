@@ -22,6 +22,7 @@ const App = () => {
   const [activeComponent, setActiveComponent] = useState("InvoiceGenerator");
   const [modeOfView, setModeOfView] = useState("add");
   const [invoiceGrNumber, setInvoiceGrNumber] = useState(null);
+  const [challanNumber, setChallanNumber] = useState(null);
 
   // Function to read URL params and update state
   const updateStateFromURL = () => {
@@ -29,6 +30,7 @@ const App = () => {
     const component = params.get('component') || 'InvoiceGenerator';
     const modeParam = params.get('mode');
     const gr = params.get('gr') || null;
+    const challan = params.get('challan') || null;
 
     // For PaymentManagement with a GR but no explicit mode, use 'auto'
     // so the component determines add vs update based on payment status
@@ -44,6 +46,7 @@ const App = () => {
     setActiveComponent(component);
     setModeOfView(mode);
     setInvoiceGrNumber(gr);
+    setChallanNumber(challan);
   };
 
   // Listen for popstate (browser back/forward)
@@ -92,12 +95,13 @@ const App = () => {
     setCurrentUser(null);
   };
 
-  // Update URL when component, mode or GR changes
-  const updateURL = (component, mode, gr) => {
+  // Update URL when component, mode, GR or Challan changes
+  const updateURL = (component, mode, gr, challan) => {
     const params = new URLSearchParams();
     if (component) params.set('component', component);
     if (mode) params.set('mode', mode);
     if (gr) params.set('gr', gr);
+    if (challan) params.set('challan', challan);
     const newURL = `${window.location.pathname}?${params.toString()}`;
     window.history.pushState({}, '', newURL);
   };
@@ -106,19 +110,26 @@ const App = () => {
     setActiveComponent(component);
     setModeOfView(mode);
     setInvoiceGrNumber(null);
-    updateURL(component, mode, null);
+    setChallanNumber(null);
+    updateURL(component, mode, null, null);
   };
 
   // Callbacks for InvoiceGenerator / PaymentManagement to update URL
   const handleModeChange = (newMode) => {
     setModeOfView(newMode);
-    updateURL(activeComponent, newMode, invoiceGrNumber);
+    updateURL(activeComponent, newMode, invoiceGrNumber, null);
   };
 
   const handleGrChange = (newGr) => {
     setInvoiceGrNumber(newGr);
-    // Keep the current mode (if it's 'auto', leave it as auto so refresh re-determines)
-    updateURL(activeComponent, modeOfView, newGr);
+    setChallanNumber(null);
+    updateURL(activeComponent, modeOfView, newGr, null);
+  };
+
+  const handleChallanChange = (newChallan) => {
+    setChallanNumber(newChallan);
+    setInvoiceGrNumber(null);
+    updateURL(activeComponent, modeOfView, null, newChallan);
   };
 
   if (!isAuthenticated) {
@@ -146,6 +157,8 @@ const App = () => {
           isLightMode={isLightMode}
           modeOfView={modeOfView}
           currentUser={currentUser.type}
+          initialChallanNo={challanNumber}
+          onChallanChange={handleChallanChange}
         />;
       case 'CrossingStatement':
         return <CrossingStatement 
@@ -177,7 +190,9 @@ const App = () => {
           isLightMode={isLightMode}
           modeOfView={modeOfView}
           initialGrNumber={invoiceGrNumber}
+          initialChallanNo={challanNumber}
           onGrChange={handleGrChange}
+          onChallanChange={handleChallanChange}
         />;
       case 'FreightPayment':
         return <FreightPayment
@@ -195,6 +210,8 @@ const App = () => {
         return <ShipmentReportModule isLightMode={isLightMode} modeOfView="BR" />;
       case 'PPR':
         return <ShipmentReportModule isLightMode={isLightMode} modeOfView="PPR" />;
+        case 'CHR':
+          return <ShipmentReportModule isLightMode={isLightMode} modeOfView="CHR" />;
       case 'TODAY':
         return <ShipmentReportModule isLightMode={isLightMode} modeOfView="TODAY" />;
       default:
