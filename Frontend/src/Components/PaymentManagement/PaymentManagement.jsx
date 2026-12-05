@@ -8,7 +8,7 @@ import { formatNumericValue } from '../HelpFulComponents/FormatNumericValue';
 import { IoSearch } from "react-icons/io5";
 const CX_NUMBER_REGEX = /^\d{2}CX\d{5}$/;
 
-const PaymentManagement = ({ isLightMode, modeOfView, initialGrNumber, onGrChange }) => {
+const PaymentManagement = ({ isLightMode, modeOfView, initialGrNumber, initialChallanNo, onGrChange, onChallanChange }) => {
   const [activeTab, setActiveTab] = useState(() => {
     if (modeOfView === 'auto') return 'auto';
     return modeOfView || 'view';
@@ -96,6 +96,33 @@ const PaymentManagement = ({ isLightMode, modeOfView, initialGrNumber, onGrChang
     numericPart = numericPart.replace(/^0+/, '');
     if (!numericPart) return '';
     return `${yearPrefix}CH${numericPart.padStart(5, '0')}`;
+  };
+
+  const parseChallanNo = (fullNo) => {
+    if (!fullNo) return null;
+    const trimmed = String(fullNo).trim().toUpperCase();
+    const match = trimmed.match(/^(\d{2})CH(\d+)$/);
+    if (match) {
+      const yearPrefix = parseInt(match[1], 10);
+      const numPart = match[2].replace(/^0+/, '') || '0';
+      const currentYear = new Date().getFullYear();
+      const currentCentury = Math.floor(currentYear / 100) * 100;
+      let fullYear = currentCentury + yearPrefix;
+      if (fullYear > currentYear + 1) fullYear -= 100;
+      return {
+        searchTerm: numPart,
+        searchYear: fullYear,
+        formattedChallanNo: `${match[1]}CH${match[2].padStart(5, '0')}`
+      };
+    }
+    const numPart = trimmed.replace(/[^0-9]/g, '').replace(/^0+/, '');
+    if (!numPart) return null;
+    const currentYear = new Date().getFullYear();
+    return {
+      searchTerm: numPart,
+      searchYear: currentYear,
+      formattedChallanNo: formatChallanNo(numPart, currentYear)
+    };
   };
 
   const formatBuiltyDisplay = (builty) => {
@@ -197,20 +224,34 @@ const PaymentManagement = ({ isLightMode, modeOfView, initialGrNumber, onGrChang
   };
 
   useEffect(() => {
-    if (!initialGrNumber) {
+    // Deep-link: builty flow (single invoice)
+    if (initialGrNumber) {
       if (modeOfView === 'auto') {
-        setActiveTab('add');
+        autoDetermineMode(initialGrNumber);
+      } else {
+        setInvoiceNumber(initialGrNumber);
+        performInvoiceSearch(initialGrNumber, modeOfView);
       }
-      setLoading(false);
       return;
     }
 
-    if (modeOfView === 'auto') {
-      autoDetermineMode(initialGrNumber);
-    } else {
-      setInvoiceNumber(initialGrNumber);
-      performInvoiceSearch(initialGrNumber, modeOfView);
+    // 👇 NEW: Deep-link: challan flow (bulk entry)
+    if (initialChallanNo) {
+      if (modeOfView === 'auto') setActiveTab('add');
+      const parsed = parseChallanNo(initialChallanNo);
+      if (parsed) {
+        setChallanSearchTerm(parsed.searchTerm);
+        setChallanSearchYear(parsed.searchYear);
+        performChallanSearch(parsed.formattedChallanNo);
+      }
+      return;
     }
+
+    // No deep-link
+    if (modeOfView === 'auto') {
+      setActiveTab('add');
+    }
+    setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -404,20 +445,16 @@ const PaymentManagement = ({ isLightMode, modeOfView, initialGrNumber, onGrChang
   };
 
   // ----- Add mode: challan search -----
-  const handleChallanSearch = async (e) => {
-    e.preventDefault();
+  const performChallanSearch = async (formattedChallanNo) => {
     setLoading(true);
     setChallanFetched(false);
     try {
-      const formatted = formatChallanNo(challanSearchTerm, challanSearchYear);
-      if (!formatted) throw new Error('Invalid challan number format.');
-      setFormattedChallanNo(formatted);
+      setFormattedChallanNo(formattedChallanNo);
 
-      const response = await fetch(`${BASE_URL}/challan?challan_no=${formatted}`);
+      const response = await fetch(`${BASE_URL}/challan?challan_no=${formattedChallanNo}`);
       if (!response.ok) throw new Error('Challan not found.');
 
       const data = await response.json();
-      console.log(data);
       setChallanTruckNo(data.truck_no || '');
 
       const builtyNos = data.builty_no.split('|').map(b => b.trim()).filter(b => b);
@@ -436,6 +473,9 @@ const PaymentManagement = ({ isLightMode, modeOfView, initialGrNumber, onGrChang
 
       setRows(newRows);
       setChallanFetched(true);
+
+      // 👇 update the URL so it becomes shareable/bookmarkable
+      if (onChallanChange) onChallanChange(formattedChallanNo);
     } catch (err) {
       showAlert(err.message, 'error');
       setRows([]);
@@ -443,6 +483,16 @@ const PaymentManagement = ({ isLightMode, modeOfView, initialGrNumber, onGrChang
       setLoading(false);
     }
   };
+
+const handleChallanSearch = (e) => {
+  e.preventDefault();
+  const formatted = formatChallanNo(challanSearchTerm, challanSearchYear);
+  if (!formatted) {
+    showAlert('Invalid challan number format.', 'error');
+    return;
+  }
+  performChallanSearch(formatted);
+};
 
   // ----- Add mode table handlers -----
   const handleRowChange = (id, field, value) => {
@@ -1051,7 +1101,11 @@ const PaymentManagement = ({ isLightMode, modeOfView, initialGrNumber, onGrChang
         <div className="challan-table-container" style={{ overflowX: 'auto', marginBottom: '10px' }}>
           <table className={`challan-table ${isLightMode ? 'light-mode' : 'dark-mode'}`}>
             <thead>
-              <tr className="challan-table-header">
+              <tr
+                className="challan-table-header"
+                style={{ background: isLightMode ? '#f8fafc' : '#1a202c', 
+                  color: isLightMode ? '#4a5568' : '#a0aec0' }}
+              >
                 <th>Index</th>
                 <th>Builty No</th>
                 <th>Destination</th>
@@ -1161,6 +1215,7 @@ const PaymentManagement = ({ isLightMode, modeOfView, initialGrNumber, onGrChang
               setBuiltyFetched(false);
               setChallanTruckNo('');
               setFormattedChallanNo('');
+              if (onChallanChange) onChallanChange(null);
             }}
             className="pm-button pm-secondary-button"
           >
