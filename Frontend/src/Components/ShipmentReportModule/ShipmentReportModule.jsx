@@ -372,42 +372,42 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
 
   const SortButtons = ({ column }) => {
     const isActive = sortColumn === column;
+    if (!isActive) return null;
     return (
       <span
-        onClick={() => handleSort(column)}
         style={{
           display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
           marginLeft: '6px', width: '18px', height: '18px', borderRadius: '50%',
-          cursor: 'pointer', transition: 'all 0.2s ease', fontSize: '11px',
+          transition: 'all 0.2s ease', fontSize: '11px',
           fontWeight: 'bold', userSelect: 'none',
-          backgroundColor: isActive ? (isLightMode ? '#4a90e2' : '#63b3ed') : 'transparent',
-          color: isActive ? '#ffffff' : isLightMode ? '#718096' : '#a0aec0',
-          opacity: isActive ? 1 : 0.8,
+          backgroundColor: isLightMode ? '#4a90e2' : '#63b3ed',
+          color: '#ffffff',
+          opacity: 1,
         }}
         title="Sort"
       >
-        {isActive ? (sortDirection === 'asc' ? '▲' : '▼') : '↕'}
+        {sortDirection === 'asc' ? '▲' : '▼'}
       </span>
     );
   };
 
   const ChallanSortButtons = ({ column }) => {
     const isActive = challanSortColumn === column;
+    if (!isActive) return null;
     return (
       <span
-        onClick={() => handleChallanSort(column)}
         style={{
           display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
           marginLeft: '6px', width: '18px', height: '18px', borderRadius: '50%',
-          cursor: 'pointer', transition: 'all 0.2s ease', fontSize: '11px',
+          transition: 'all 0.2s ease', fontSize: '11px',
           fontWeight: 'bold', userSelect: 'none',
-          backgroundColor: isActive ? (isLightMode ? '#4a90e2' : '#63b3ed') : 'transparent',
-          color: isActive ? '#ffffff' : isLightMode ? '#718096' : '#a0aec0',
-          opacity: isActive ? 1 : 0.8,
+          backgroundColor: isLightMode ? '#4a90e2' : '#63b3ed',
+          color: '#ffffff',
+          opacity: 1,
         }}
         title="Sort"
       >
-        {isActive ? (challanSortDirection === 'asc' ? '▲' : '▼') : '↕'}
+        {challanSortDirection === 'asc' ? '▲' : '▼'}
       </span>
     );
   };
@@ -899,6 +899,7 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
                   {challanTableHeaders.map(([label, key]) => (
                     <th
                       key={key}
+                      onClick={key !== 'index' ? () => handleChallanSort(key) : undefined}
                       style={{
                         fontWeight: '700', letterSpacing: '0.2px',
                         background: isLightMode ? '#f8fafc' : '#3c4657',
@@ -906,6 +907,8 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
                         borderBottom: isLightMode ? '2px solid #dbe4f0' : '2px solid #4a5568',
                         transition: 'all 0.2s ease', whiteSpace: 'nowrap',
                         fontSize: '14.5px', padding: '14px 12px',
+                        cursor: key !== 'index' ? 'pointer' : 'default',
+                        userSelect: 'none',
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
@@ -1004,12 +1007,15 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
                     return (
                       <th
                         key={key}
+                        onClick={key !== 'index' ? () => handleSort(key) : undefined}
                         style={{
                           fontWeight: '700', letterSpacing: '0.2px',
                           background: isLightMode ? '#f8fafc' : '#3c4657',
                           color: isLightMode ? '#2d3748' : '#f7fafc',
                           borderBottom: isLightMode ? '2px solid #dbe4f0' : '2px solid #4a5568',
                           transition: 'all 0.2s ease', whiteSpace: 'nowrap', ...style,
+                          cursor: key !== 'index' ? 'pointer' : 'default',
+                          userSelect: 'none',
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
@@ -1088,7 +1094,7 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
                           <td className="text-center" style={{ padding: '8px 6px', fontSize: '14px' }}>{rec.paid || '-'}</td>
                           <td className="text-center" style={{ padding: '8px 6px', fontSize: '13px', maxWidth: '140px', wordBreak: 'break-word' }}>{display(rec.challanStatus)}</td>
                           <td className="text-center" style={{ padding: '8px 6px', fontSize: '14px' }}>{rec.amountCollected || '-'}</td>
-                          <td className="text-center" style={{ padding: '8px 6px', fontSize: '14px' }}>{display(rec.modeOfCollection)}</td>
+                          <td className="text-center" style={{ padding: '8px 6px', fontSize: '14px' }}>{display(rec.modeOfCollection)|| '-'}</td>
                           <td className={`text-center ${getPaymentStatusClass(rec.paymentStatus)}`} style={{ padding: '8px 6px', fontSize: '13px', fontWeight: '500' }}>
                             {display(rec.paymentStatus)}
                           </td>
