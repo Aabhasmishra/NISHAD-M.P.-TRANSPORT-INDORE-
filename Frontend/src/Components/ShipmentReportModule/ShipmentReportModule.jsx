@@ -284,6 +284,7 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
         paymentStatus: rec.payment_status || '',
         amountCollected: parseFloat(rec.amount_collected) || 0,
         modeOfCollection: rec.mode_of_collection || '',
+        crossingStatus: rec.crossing_status || '',
         rawDate: isNaN(rawDate.getTime()) ? null : rawDate,
         originalIndex: idx + 1,
       };
@@ -308,6 +309,7 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
         case 'payment_status': valA = a.paymentStatus.toLowerCase(); valB = b.paymentStatus.toLowerCase(); break;
         case 'amount_collected': valA = a.amountCollected; valB = b.amountCollected; break;
         case 'mode_of_collection': valA = a.modeOfCollection.toLowerCase(); valB = b.modeOfCollection.toLowerCase(); break;
+        case 'crossing_status': valA = a.crossingStatus.toLowerCase(); valB = b.crossingStatus.toLowerCase(); break;
         default: return 0;
       }
       if (valA < valB) return sortDirection === 'asc' ? -1 : 1;
@@ -436,7 +438,7 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
     else titleText = 'Outstanding Shipment Report';
 
     // BR has 12 columns (Goods Type added), PPR now has 12 columns (Mode added), others 11
-    const colCount = (isBR || isPPR) ? 12 : 11;
+    const colCount = isBR ? 12 : isPPR ? 13 : 11;
     const mergeEnd = String.fromCharCode(64 + colCount) + '1';
     worksheet.mergeCells(`A1:${mergeEnd}`);
     const titleCell = worksheet.getCell('A1');
@@ -450,14 +452,14 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
     if (isBR) headers = ['Index', 'Builty No', 'Date', 'Station', 'Consignor', 'Consignee', 'Goods Type', 'Total Qty', 'Weight', 'To Pay', 'Paid', 'Challan Status'];
     else if (isToday) headers = ['Index', 'Builty No', 'Date', 'Station', 'Consignor', 'Consignee', 'Total Qty', 'Weight', 'To Pay', 'Paid', 'Challan Status'];
     else if (isPBR) headers = ['Index', 'Builty No', 'Date', 'Destination', 'Consignor', 'Consignee', 'Units', 'Weight', 'Good Type', 'Paid', 'Shipment'];
-    else if (isPPR) headers = ['Index', 'Builty No', 'Date', 'Destination', 'Consignor', 'Consignee', 'To Pay', 'Paid', 'Shipment', 'Collected', 'Mode', 'Payment Status'];
+    else if (isPPR) headers = ['Index', 'Builty No', 'Date', 'Destination', 'Consignor', 'Consignee', 'To Pay', 'Paid', 'Shipment', 'Collected', 'Mode', 'Crossing', 'Payment Status'];
     else headers = ['Index', 'Builty No', 'Date', 'Destination', 'Consignor', 'Consignee', 'Units', 'Weight', 'Good Type', 'To Pay', 'Paid'];
 
     const dataRows = processedRecords.map((rec, idx) => {
       if (isBR) return [idx + 1, parseSafeNumber(rec.builtyDisplay), rec.date, display(rec.destination), display(rec.consignor), display(rec.consignee), display(rec.goodType), parseSafeNumber(rec.units) || '-', parseSafeNumber(rec.weight) || '-', parseSafeNumber(rec.toPay) || '-', parseSafeNumber(rec.paid) || '-', display(rec.challanStatus)];
       if (isToday) return [idx + 1, parseSafeNumber(rec.builtyDisplay), rec.date, display(rec.destination), display(rec.consignor), display(rec.consignee), parseSafeNumber(rec.units) || '-', parseSafeNumber(rec.weight) || '-', parseSafeNumber(rec.toPay) || '-', parseSafeNumber(rec.paid) || '-', display(rec.challanStatus)];
       if (isPBR) return [idx + 1, parseSafeNumber(rec.builtyDisplay), rec.date, display(rec.destination), display(rec.consignor), display(rec.consignee), parseSafeNumber(rec.units) || '-', parseSafeNumber(rec.weight) || '-', display(rec.goodType), parseSafeNumber(rec.paid) || '-', display(rec.challanStatus)];
-      if (isPPR) return [idx + 1, parseSafeNumber(rec.builtyDisplay), rec.date, display(rec.destination), display(rec.consignor), display(rec.consignee), parseSafeNumber(rec.toPay) || '-', parseSafeNumber(rec.paid) || '-', display(rec.challanStatus), parseSafeNumber(rec.amountCollected) || '-', display(rec.modeOfCollection), display(rec.paymentStatus)];
+      if (isPPR) return [idx + 1, parseSafeNumber(rec.builtyDisplay), rec.date, display(rec.destination), display(rec.consignor), display(rec.consignee), parseSafeNumber(rec.toPay) || '-', parseSafeNumber(rec.paid) || '-', display(rec.challanStatus), parseSafeNumber(rec.amountCollected) || '-', display(rec.modeOfCollection), display(rec.crossingStatus), display(rec.paymentStatus)];
       return [idx + 1, parseSafeNumber(rec.builtyDisplay), rec.date, display(rec.destination), display(rec.consignor), display(rec.consignee), parseSafeNumber(rec.units) || '-', parseSafeNumber(rec.weight) || '-', display(rec.goodType), parseSafeNumber(rec.toPay) || '-', parseSafeNumber(rec.paid) || '-'];
     });
 
@@ -503,7 +505,7 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
           else if ([2, 7, 8, 10, 11].includes(colNumber)) cell.alignment = { vertical: 'middle', horizontal: 'right', indent: 1 };
           else cell.alignment = { vertical: 'middle', horizontal: 'center' };
         } else if (isPPR) {
-          if ([4, 5, 6, 12].includes(colNumber)) cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true, indent: 1 };
+          if ([4, 5, 6, 13].includes(colNumber)) cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true, indent: 1 };
           else if ([2, 7, 8, 10].includes(colNumber)) cell.alignment = { vertical: 'middle', horizontal: 'right', indent: 1 };
           else cell.alignment = { vertical: 'middle', horizontal: 'center' };
         } else {
@@ -519,7 +521,7 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
     if (isBR) totalsValues = ['Total', '', '', '', '', '', '', parseSafeNumber(totals.units), parseSafeNumber(totals.weight), parseSafeNumber(totals.toPay), parseSafeNumber(totals.paid), ''];
     else if (isToday) totalsValues = ['Total', '', '', '', '', '', parseSafeNumber(totals.units), parseSafeNumber(totals.weight), parseSafeNumber(totals.toPay), parseSafeNumber(totals.paid), ''];
     else if (isPBR) totalsValues = ['Total', '', '', '', '', '', parseSafeNumber(totals.units), parseSafeNumber(totals.weight), '', parseSafeNumber(totals.paid), ''];
-    else if (isPPR) totalsValues = ['Total', '', '', '', '', '', parseSafeNumber(totals.toPay), parseSafeNumber(totals.paid), '', parseSafeNumber(totals.amountCollected), '', ''];
+    else if (isPPR) totalsValues = ['Total', '', '', '', '', '', parseSafeNumber(totals.toPay), parseSafeNumber(totals.paid), '', parseSafeNumber(totals.amountCollected), '', '', ''];
     else totalsValues = ['Total', '', '', '', '', '', parseSafeNumber(totals.units), parseSafeNumber(totals.weight), '', parseSafeNumber(totals.toPay), parseSafeNumber(totals.paid)];
 
     const totalsRow = worksheet.getRow(totalsRowNumber);
@@ -538,7 +540,7 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
     if (isBR) widths = [8, 14, 14, 22, 30, 30, 18, 10, 12, 14, 14, 24];
     else if (isToday) widths = [8, 14, 14, 22, 30, 30, 10, 12, 14, 14, 24];
     else if (isPBR) widths = [8, 14, 14, 20, 30, 30, 10, 12, 18, 14, 18];
-    else if (isPPR) widths = [8, 14, 14, 20, 30, 30, 14, 14, 18, 16, 14, 18];
+    else if (isPPR) widths = [8, 14, 14, 20, 30, 30, 14, 14, 18, 16, 14, 14, 18];
     else widths = [8, 14, 14, 20, 30, 30, 10, 12, 18, 14, 14];
     worksheet.columns = widths.map(w => ({ width: w }));
 
@@ -677,7 +679,7 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
       ['Index', 'index'], ['Builty No', 'builty_no'], ['Date', 'date'],
       ['Destination', 'destination'], ['Consignor', 'consignor'], ['Consignee', 'consignee'],
       ['To Pay', 'to_pay'], ['Paid', 'paid'], ['Shipment', 'challan_status'],
-      ['Collected', 'amount_collected'], ['Mode', 'mode_of_collection'], ['Payment Status', 'payment_status'],
+      ['Collected', 'amount_collected'], ['Mode', 'mode_of_collection'], ['Crossing', 'crossing_status'], ['Payment Status', 'payment_status'],
     ];
     return [
       ['Index', 'index'], ['Builty No', 'builty_no'], ['Date', 'date'],
@@ -1095,6 +1097,7 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
                           <td className="text-center" style={{ padding: '8px 6px', fontSize: '13px', maxWidth: '140px', wordBreak: 'break-word' }}>{display(rec.challanStatus)}</td>
                           <td className="text-center" style={{ padding: '8px 6px', fontSize: '14px' }}>{rec.amountCollected || '-'}</td>
                           <td className="text-center" style={{ padding: '8px 6px', fontSize: '14px' }}>{display(rec.modeOfCollection)|| '-'}</td>
+                          <td className="text-center" style={{ padding: '8px 6px', fontSize: '14px' }}>{display(rec.crossingStatus)|| '-'}</td>
                           <td className={`text-center ${getPaymentStatusClass(rec.paymentStatus)}`} style={{ padding: '8px 6px', fontSize: '13px', fontWeight: '500' }}>
                             {display(rec.paymentStatus)}
                           </td>
@@ -1148,6 +1151,7 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
                         <td className="text-center" style={{ fontWeight: 'bold' }}>{totals.paid}</td>
                         <td></td>
                         <td className="text-center" style={{ fontWeight: 'bold' }}>{totals.amountCollected}</td>
+                        <td></td>
                         <td></td>
                         <td></td>
                       </>
