@@ -416,6 +416,26 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
 
   // ── Excel download (existing modes, unchanged) ──────────────────────────────
   const downloadExcel = async () => {
+    // BR mode: fetch challan dates now so we can append a "Challan Date" column
+    let challanDateMap = {};
+    if (isBR) {
+      try {
+        const res = await fetch(`${BASE_URL}/challan`);
+        if (res.ok) {
+          const allChallans = await res.json();
+          if (Array.isArray(allChallans)) {
+            allChallans.forEach((c) => {
+              if (c.challan_no && c.date) {
+                challanDateMap[c.challan_no] = c.date;
+              }
+            });
+          }
+        }
+      } catch (e) {
+        console.error('Failed to fetch challan dates for BR export:', e);
+      }
+    }
+
     const workbook = new ExcelJS.Workbook();
     let sheetName;
     if (isBR) sheetName = 'Booking Register';
@@ -437,8 +457,8 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
     else if (isToday) titleText = "Today's Booking";
     else titleText = 'Outstanding Shipment Report';
 
-    // BR has 12 columns (Goods Type added), PPR now has 12 columns (Mode added), others 11
-    const colCount = isBR ? 12 : isPPR ? 13 : 11;
+    // BR has 13 columns (Challan Date added), PPR has 13 columns (Mode added), others 11
+    const colCount = isBR ? 13 : isPPR ? 13 : 11;
     const mergeEnd = String.fromCharCode(64 + colCount) + '1';
     worksheet.mergeCells(`A1:${mergeEnd}`);
     const titleCell = worksheet.getCell('A1');
@@ -449,14 +469,27 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
     worksheet.getRow(1).height = 40;
 
     let headers;
-    if (isBR) headers = ['Index', 'Builty No', 'Date', 'Station', 'Consignor', 'Consignee', 'Goods Type', 'Total Qty', 'Weight', 'To Pay', 'Paid', 'Challan Status'];
+    if (isBR) headers = ['Index', 'Builty No', 'Date', 'Station', 'Consignor', 'Consignee', 'Goods Type', 'Total Qty', 'Weight', 'To Pay', 'Paid', 'Challan Status', 'Challan Date'];
     else if (isToday) headers = ['Index', 'Builty No', 'Date', 'Station', 'Consignor', 'Consignee', 'Total Qty', 'Weight', 'To Pay', 'Paid', 'Challan Status'];
     else if (isPBR) headers = ['Index', 'Builty No', 'Date', 'Destination', 'Consignor', 'Consignee', 'Units', 'Weight', 'Good Type', 'Paid', 'Shipment'];
     else if (isPPR) headers = ['Index', 'Builty No', 'Date', 'Destination', 'Consignor', 'Consignee', 'To Pay', 'Paid', 'Shipment', 'Collected', 'Mode', 'Crossing', 'Payment Status'];
     else headers = ['Index', 'Builty No', 'Date', 'Destination', 'Consignor', 'Consignee', 'Units', 'Weight', 'Good Type', 'To Pay', 'Paid'];
 
     const dataRows = processedRecords.map((rec, idx) => {
-      if (isBR) return [idx + 1, parseSafeNumber(rec.builtyDisplay), rec.date, display(rec.destination), display(rec.consignor), display(rec.consignee), display(rec.goodType), parseSafeNumber(rec.units) || '-', parseSafeNumber(rec.weight) || '-', parseSafeNumber(rec.toPay) || '-', parseSafeNumber(rec.paid) || '-', display(rec.challanStatus)];
+      if (isBR) {
+        const statusStr = String(rec.challanStatus || '').trim();
+        let challanDateCell = '-';
+        if (statusStr && statusStr.toUpperCase() !== 'NOT SHIPPED') {
+          const challanNo = statusStr.split(' - ')[0].trim();
+          const rawChallanDate = challanDateMap[challanNo];
+          if (rawChallanDate) {
+            challanDateCell = /^\d{4}-\d{2}-\d{2}$/.test(rawChallanDate)
+              ? formatDateDMY(rawChallanDate)
+              : rawChallanDate;
+          }
+        }
+        return [idx + 1, parseSafeNumber(rec.builtyDisplay), rec.date, display(rec.destination), display(rec.consignor), display(rec.consignee), display(rec.goodType), parseSafeNumber(rec.units) || '-', parseSafeNumber(rec.weight) || '-', parseSafeNumber(rec.toPay) || '-', parseSafeNumber(rec.paid) || '-', display(rec.challanStatus), challanDateCell];
+      }
       if (isToday) return [idx + 1, parseSafeNumber(rec.builtyDisplay), rec.date, display(rec.destination), display(rec.consignor), display(rec.consignee), parseSafeNumber(rec.units) || '-', parseSafeNumber(rec.weight) || '-', parseSafeNumber(rec.toPay) || '-', parseSafeNumber(rec.paid) || '-', display(rec.challanStatus)];
       if (isPBR) return [idx + 1, parseSafeNumber(rec.builtyDisplay), rec.date, display(rec.destination), display(rec.consignor), display(rec.consignee), parseSafeNumber(rec.units) || '-', parseSafeNumber(rec.weight) || '-', display(rec.goodType), parseSafeNumber(rec.paid) || '-', display(rec.challanStatus)];
       if (isPPR) return [idx + 1, parseSafeNumber(rec.builtyDisplay), rec.date, display(rec.destination), display(rec.consignor), display(rec.consignee), parseSafeNumber(rec.toPay) || '-', parseSafeNumber(rec.paid) || '-', display(rec.challanStatus), parseSafeNumber(rec.amountCollected) || '-', display(rec.modeOfCollection), display(rec.crossingStatus), display(rec.paymentStatus)];
@@ -518,7 +551,7 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
 
     const totalsRowNumber = lastDataRow + 1;
     let totalsValues;
-    if (isBR) totalsValues = ['Total', '', '', '', '', '', '', parseSafeNumber(totals.units), parseSafeNumber(totals.weight), parseSafeNumber(totals.toPay), parseSafeNumber(totals.paid), ''];
+    if (isBR) totalsValues = ['Total', '', '', '', '', '', '', parseSafeNumber(totals.units), parseSafeNumber(totals.weight), parseSafeNumber(totals.toPay), parseSafeNumber(totals.paid), '', ''];
     else if (isToday) totalsValues = ['Total', '', '', '', '', '', parseSafeNumber(totals.units), parseSafeNumber(totals.weight), parseSafeNumber(totals.toPay), parseSafeNumber(totals.paid), ''];
     else if (isPBR) totalsValues = ['Total', '', '', '', '', '', parseSafeNumber(totals.units), parseSafeNumber(totals.weight), '', parseSafeNumber(totals.paid), ''];
     else if (isPPR) totalsValues = ['Total', '', '', '', '', '', parseSafeNumber(totals.toPay), parseSafeNumber(totals.paid), '', parseSafeNumber(totals.amountCollected), '', '', ''];
@@ -537,7 +570,7 @@ const ShipmentReportModule = ({ isLightMode, modeOfView }) => {
     });
 
     let widths;
-    if (isBR) widths = [8, 14, 14, 22, 30, 30, 18, 10, 12, 14, 14, 24];
+    if (isBR) widths = [8, 14, 14, 22, 30, 30, 18, 10, 12, 14, 14, 24, 16];
     else if (isToday) widths = [8, 14, 14, 22, 30, 30, 10, 12, 14, 14, 24];
     else if (isPBR) widths = [8, 14, 14, 20, 30, 30, 10, 12, 18, 14, 18];
     else if (isPPR) widths = [8, 14, 14, 20, 30, 30, 14, 14, 18, 16, 14, 14, 18];
