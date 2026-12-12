@@ -55,7 +55,12 @@ const PaymentManagement = ({ isLightMode, modeOfView, initialGrNumber, initialCh
     amount_collected: '',
     mode_of_collection: 'Cash',
     comments: '',
-    isFetched: false
+    isFetched: false,
+    // Snapshot of the last-saved values — used to detect user edits and highlight changed rows
+    original_crossing: 'NO',
+    original_amount_collected: '',
+    original_mode_of_collection: 'Cash',
+    isDirty: false
   });
 
   // ----- Utility functions -----
@@ -128,6 +133,13 @@ const PaymentManagement = ({ isLightMode, modeOfView, initialGrNumber, initialCh
   const formatBuiltyDisplay = (builty) => {
     if (!builty) return '—';
     return builty.toString().replace(/^GR0*/i, '') || builty;
+  };
+
+  // Safe numeric parse — strips commas so "5,000" parses as 5000, not 5
+  const safeNum = (v) => {
+    if (v === null || v === undefined || v === '') return 0;
+    const n = parseFloat(String(v).replace(/,/g, ''));
+    return isNaN(n) ? 0 : n;
   };
 
   useEffect(() => {
@@ -363,7 +375,11 @@ const PaymentManagement = ({ isLightMode, modeOfView, initialGrNumber, initialCh
       }
 
       const updated = await response.json();
-      const paymentStatus = amount === invoiceDetails.invoiceAmount ? 'Paid' : amount > invoiceDetails.invoiceAmount ? 'Paid-D+' : 'Paid-D-';
+      const paymentStatus = amount === 0
+        ? 'Pending'
+        : amount === invoiceDetails.invoiceAmount
+          ? 'Paid'
+          : amount > invoiceDetails.invoiceAmount ? 'Paid-D+' : 'Paid-D-';
       await fetch(`${BASE_URL}/transport-records/${invoiceDetails.invoiceNumber}/status`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -497,11 +513,15 @@ const handleChallanSearch = (e) => {
   // ----- Add mode table handlers -----
   const handleRowChange = (id, field, value) => {
     setRows(prev =>
-      prev.map(r =>
-        r.id === id
-          ? { ...r, [field]: value, ...(field === 'builty_no' && { isFetched: false }) }
-          : r
-      )
+      prev.map(r => {
+        if (r.id !== id) return r;
+        const updated = { ...r, [field]: value, ...(field === 'builty_no' && { isFetched: false }) };
+        const amountChanged = safeNum(updated.amount_collected) !== safeNum(updated.original_amount_collected);
+        const crossingChanged = updated.crossing !== updated.original_crossing;
+        const modeChanged = updated.mode_of_collection !== updated.original_mode_of_collection;
+        updated.isDirty = amountChanged || crossingChanged || modeChanged;
+        return updated;
+      })
     );
   };
 
@@ -518,31 +538,36 @@ const handleChallanSearch = (e) => {
         const shouldAutoFill = data.to_pay == 0 && parseFloat(data.paid) > 0;
 
         setRows(prev =>
-          prev.map(r =>
-            r.id === row.id
-              ? {
-                  ...r,
-                  destination: data.to_location,
-                  crossing: data.crossing_status || r.crossing || 'NO',
-                  consignor: data.consignor_name,
-                  consignee: data.consignee_name,
-                  to_pay: formatNumericValue(data.to_pay),
-                  paid: formatNumericValue(data.paid),
-                  builty_no: normalized,
-                  isFetched: true,
-                  amount_collected: data.amount_collected
-                    ? formatNumericValue(data.amount_collected)
-                    : shouldAutoFill
-                      ? formatNumericValue(data.paid)
-                      : r.amount_collected,
-                  comments: (data.crossing_status === 'YES' || CX_NUMBER_REGEX.test(data.crossing_status || ''))
-                    ? 'Crossing'
-                    : shouldAutoFill
-                      ? 'Indore'
-                      : r.comments
-                }
-              : r
-          )
+          prev.map(r => {
+            if (r.id !== row.id) return r;
+            const newCrossing = data.crossing_status || r.crossing || 'NO';
+            const newAmount = data.amount_collected
+              ? formatNumericValue(data.amount_collected)
+              : shouldAutoFill
+                ? formatNumericValue(data.paid)
+                : r.amount_collected;
+            return {
+              ...r,
+              destination: data.to_location,
+              crossing: newCrossing,
+              consignor: data.consignor_name,
+              consignee: data.consignee_name,
+              to_pay: formatNumericValue(data.to_pay),
+              paid: formatNumericValue(data.paid),
+              builty_no: normalized,
+              isFetched: true,
+              amount_collected: newAmount,
+              comments: (data.crossing_status === 'YES' || CX_NUMBER_REGEX.test(data.crossing_status || ''))
+                ? 'Crossing'
+                : shouldAutoFill
+                  ? 'Indore'
+                  : r.comments,
+              original_crossing: newCrossing,
+              original_amount_collected: newAmount,
+              original_mode_of_collection: r.mode_of_collection || 'Cash',
+              isDirty: false
+            };
+          })
         );
       } catch (err) {
         console.error('Error fetching builty:', err);
@@ -568,8 +593,8 @@ const handleChallanSearch = (e) => {
 
     rows.forEach(row => {
       if (!row.builty_no) return;
-      const rowToPay = parseFloat(row.to_pay) || 0;
-      const rowPaid = parseFloat(row.paid) || 0;
+      const rowToPay = safeNum(row.to_pay);
+      const rowPaid = safeNum(row.paid);
 
       toPay += rowToPay;
       paid += rowPaid;
@@ -580,10 +605,7 @@ const handleChallanSearch = (e) => {
         if (isCrossing) {
           crossing += rowToPay;
         } else {
-          const amountCollected = parseFloat(row.amount_collected);
-          if (!isNaN(amountCollected)) {
-            collected += amountCollected;
-          }
+          collected += safeNum(row.amount_collected);
         }
       }
     });
@@ -595,88 +617,112 @@ const handleChallanSearch = (e) => {
   const handleAddPayments = async () => {
     const allFilledRows = rows.filter(r => r.builty_no.trim());
     const lockedRows = allFilledRows.filter(r => CX_NUMBER_REGEX.test(r.crossing || ''));
-    const validRows = allFilledRows.filter(r =>
-      !CX_NUMBER_REGEX.test(r.crossing || '') &&
-      (r.crossing === 'YES' || r.amount_collected !== '')
-    );
 
-    if (validRows.length === 0) {
+    // Only send rows whose Amount Collected changed, or whose Crossing changed
+    // (YES → NO reverts are now included too). Mode-only changes are still ignored.
+    const changedRows = allFilledRows.filter(r => {
+      if (CX_NUMBER_REGEX.test(r.crossing || '')) return false;
+      const amountChanged = safeNum(r.amount_collected) !== safeNum(r.original_amount_collected);
+      const crossingChanged = r.crossing !== r.original_crossing;
+      return amountChanged || crossingChanged;
+    });
+
+    if (changedRows.length === 0) {
       if (lockedRows.length > 0) {
         showAlert(
           `Nothing to save — ${lockedRows.length} builty(s) already belong to a crossing statement (${lockedRows.map(r => r.builty_no).join(', ')}).`,
           'warning'
         );
       } else {
-        showAlert('Please enter at least one builty number and amount collected', 'error');
+        showAlert('No changes detected. Update Amount Collected or Crossing to save.', 'warning');
       }
       return;
     }
 
     setLoading(true);
     let successCount = 0;
-    let errorCount = 0;
+    const failedRowIds = [];
 
-    for (const row of validRows) {
+    for (const row of changedRows) {
       try {
         const normalized = normalizeGRNumber(row.builty_no);
+        const amountChanged = safeNum(row.amount_collected) !== safeNum(row.original_amount_collected);
+        const crossingChanged = row.crossing !== row.original_crossing;
 
-        if (row.crossing === 'YES') {
+        let ok = true;
+
+        // 1) Apply crossing change first (handles both NO→YES and YES→NO)
+        if (crossingChanged) {
           const statusResponse = await fetch(`${BASE_URL}/transport-records/${normalized}/status`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ crossingStatus: 'YES' })
+            body: JSON.stringify({ crossingStatus: row.crossing })
           });
-          if (statusResponse.ok) {
-            successCount++;
-          } else {
-            errorCount++;
-          }
-        } else {
+          if (!statusResponse.ok) ok = false;
+        }
+
+        // 2) Apply payment change (also runs when crossing and amount were both edited)
+        if (amountChanged && ok) {
           const paymentResponse = await fetch(`${BASE_URL}/transport-records/${normalized}/payment`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              amountCollected: parseFloat(row.amount_collected) || 0,
+              amountCollected: safeNum(row.amount_collected),
               modeOfCollection: row.mode_of_collection,
               comments: row.comments || null
             })
           });
 
-          if (paymentResponse.ok) {
-            const invoiceAmount = row.to_pay > 0 ? parseFloat(row.to_pay) : parseFloat(row.paid);
-            const amountCollected = parseFloat(row.amount_collected);
-            const paymentStatus = amountCollected === invoiceAmount
-              ? 'Paid'
-              : amountCollected > invoiceAmount ? 'Paid-D+' : 'Paid-D-';
+          if (!paymentResponse.ok) {
+            ok = false;
+          } else {
+            const amountCollected = safeNum(row.amount_collected);
+            const invoiceAmount = safeNum(row.to_pay) > 0 ? safeNum(row.to_pay) : safeNum(row.paid);
+            const paymentStatus = amountCollected === 0
+              ? 'Pending'
+              : amountCollected === invoiceAmount
+                ? 'Paid'
+                : amountCollected > invoiceAmount ? 'Paid-D+' : 'Paid-D-';
 
             await fetch(`${BASE_URL}/transport-records/${normalized}/status`, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ paymentStatus })
             });
-
-            successCount++;
-          } else {
-            errorCount++;
           }
         }
+
+        if (ok) {
+          successCount++;
+        } else {
+          failedRowIds.push(row.id);
+        }
       } catch (err) {
-        errorCount++;
+        failedRowIds.push(row.id);
       }
     }
 
+    const errorCount = failedRowIds.length;
+
     if (successCount > 0) {
       let msg = `Payments recorded for ${successCount} builty(s).`;
+      if (errorCount > 0) msg += ` ${errorCount} builty(s) failed — please retry.`;
       if (lockedRows.length > 0) {
         msg += ` Skipped ${lockedRows.length} builty(s) already in a crossing statement.`;
       }
-      showAlert(msg, 'success');
-      setRows([]);
-      setChallanFetched(false);
-      setChallanSearchTerm('');
-      setBuiltyFetched(false);
-      setChallanTruckNo('');
-      setFormattedChallanNo('');
+      showAlert(msg, errorCount > 0 ? 'warning' : 'success');
+
+      if (errorCount > 0) {
+        // Keep only failed rows so the user can retry without losing them
+        setRows(prev => prev.filter(r => failedRowIds.includes(r.id)));
+      } else {
+        setRows([]);
+        setChallanFetched(false);
+        setChallanSearchTerm('');
+        setBuiltyFetched(false);
+        setChallanTruckNo('');
+        setFormattedChallanNo('');
+      }
     } else {
       showAlert('No payments were recorded', 'error');
     }
@@ -1121,7 +1167,7 @@ const handleChallanSearch = (e) => {
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr key={row.id} className="challan-table-row">
+                <tr key={row.id} className={`challan-table-row${row.isDirty ? ' pm-row-updated' : ''}`}>
                   <td className="text-center">{row.index}</td>
                   <td className="text-center">
                     {formatBuiltyDisplay(row.builty_no)}
