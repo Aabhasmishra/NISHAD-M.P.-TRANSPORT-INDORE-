@@ -479,6 +479,24 @@
   color: #68d391;
 }
 
+/* ══════════════════════════════════════════════
+   ROW HIGHLIGHT — bulk entry rows that the user
+   has edited since the last fetch
+══════════════════════════════════════════════ */
+.pm-row-updated > td {
+  background-color: #eff6ff !important;
+  transition: background-color 0.15s ease;
+}
+.pm-row-updated > td:first-child {
+  box-shadow: inset 4px 0 0 #4299e1;
+}
+.pm-dark-mode .pm-row-updated > td {
+  background-color: #1a2a3f !important;
+}
+.pm-dark-mode .pm-row-updated > td:first-child {
+  box-shadow: inset 4px 0 0 #63b3ed;
+}
+
 @media (max-width: 768px) {
   .pm-container {
     padding: 15px;
