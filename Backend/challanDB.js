@@ -10,6 +10,12 @@ const pool = new Pool({
   max: 20,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 2000,
+  keepAlive: true,
+});
+
+// Prevent an idle-client disconnect from crashing the entire Node process
+pool.on('error', (err) => {
+  console.error('Unexpected error on idle challanDB client:', err.message);
 });
 
 // Initialize challan table with all current columns
