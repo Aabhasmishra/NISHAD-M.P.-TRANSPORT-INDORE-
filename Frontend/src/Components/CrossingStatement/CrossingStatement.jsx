@@ -8,6 +8,7 @@ const IoAdd = () => <svg stroke="currentColor" fill="currentColor" strokeWidth="
 const IoSearch = () => <svg stroke="currentColor" fill="currentColor" strokeWidth="0" viewBox="0 0 512 512" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M456.69 421.39L362.6 327.3a173.81 173.81 0 0034.84-104.58C397.44 126.38 319.06 48 222.72 48S48 126.38 48 222.72s78.38 174.72 174.72 174.72A173.81 173.81 0 00327.3 362.6l94.09 94.09a25 25 0 0035.3-35.3zM97.92 222.72a124.8 124.8 0 11124.8 124.8 124.95 124.95 0 01-124.8-124.8z"></path></svg>;
 const IoTrash = () => <svg stroke="currentColor" fill="currentColor" strokeWidth="0" viewBox="0 0 512 512" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M296 64h-80a7.91 7.91 0 00-8 8v24h96V72a7.91 7.91 0 00-8-8z" fill="none"></path><path d="M432 96h-96V72a40 40 0 00-40-40h-80a40 40 0 00-40 40v24H80a16 16 0 000 32h17l19 304.92c1.42 26.85 22 47.08 48 47.08h184c26.13 0 46.3-19.78 48-47.08L415 128h17a16 16 0 000-32zM192 432c-6.62 0-12-5.37-12-12V200c0-6.63 5.38-12 12-12s12 5.37 12 12v220c0 6.63-5.38 12-12 12zm80 0c-6.62 0-12-5.37-12-12V200c0-6.63 5.38-12 12-12s12 5.37 12 12v220c0 6.63-5.38 12-12 12zm80 0c-6.62 0-12-5.37-12-12V200c0-6.63 5.38-12 12-12s12 5.37 12 12v220c0 6.63-5.38 12-12 12z"></path><path d="M200 72h112v24H200z" fill="none"></path></svg>;
 const IoSave = () => <svg stroke="currentColor" fill="currentColor" strokeWidth="0" viewBox="0 0 512 512" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M380.44 32H64a32 32 0 00-32 32v384a32 32 0 0032 32h384a32.09 32.09 0 0032-32V131.56zM112 176v-64h192v64zm223.91 179.76a80 80 0 11-83.67-83.67 80.21 80.21 0 0183.67 83.67z"></path></svg>;
+const IoPrint = () => <svg stroke="currentColor" fill="currentColor" strokeWidth="0" viewBox="0 0 512 512" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M408 192h-80v-80a24 24 0 00-24-24H208a24 24 0 00-24 24v80H104a40 40 0 00-40 40v168a40 40 0 0040 40h48v56a24 24 0 0024 24h208a24 24 0 0024-24v-56h48a40 40 0 0040-40V232a40 40 0 00-40-40zM240 128h32v64h-32zm128 296H144V360h224zm56-104a16 16 0 1116-16 16 16 0 01-16 16z"/></svg>;
 
 // Matches cx_number format like 26CX00001
 const CX_NUMBER_REGEX = /^\d{2}CX\d{5}$/;
@@ -34,8 +35,8 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
 
     // Table states
     const initialRowState = () => ({
-        index: 1, builty_no: '', destination: '', units: '',
-        weight: '', to_pay: '', paid: '', crossing_amount: '',
+        index: 1, builty_no: '', destination: '', consignor: '', consignee: '',
+        units: '', weight: '', good_type: '', to_pay: '', paid: '', crossing_amount: '',
         isFetched: false,
         validationError: null          // ← new: per-row gate
     });
@@ -100,6 +101,21 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
         numericPart = numericPart.replace(/^0+/, '');
         if (!numericPart) return '';
         return `${yearPrefix}CX${numericPart.padStart(5, '0')}`;
+    };
+
+    // Strip GR prefix and leading zeros for display (GR056193 -> 56193, GR000003 -> 3)
+    const formatBuiltyForDisplay = (builtyNo) => {
+        if (!builtyNo) return '';
+        return builtyNo.replace(/^GR0*/, '');
+    };
+
+    // Convert stored YYYY-MM-DD into display DD-MM-YYYY (keeps native date input untouched)
+    const formatDateForDisplay = (dateStr) => {
+        if (!dateStr) return '';
+        if (/^\d{2}-\d{2}-\d{4}$/.test(dateStr)) return dateStr;
+        const m = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+        return dateStr;
     };
 
     const handleChange = (e) => {
@@ -209,8 +225,11 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
                         ...newRows[index],
                         builty_no: formattedBuilty,
                         destination: data.to_location,
+                        consignor: data.consignor_name || '',
+                        consignee: data.consignee_name || '',
                         units,
                         weight,
+                        good_type: data.goods_type || '',
                         to_pay: data.to_pay,
                         paid: data.paid,
                         isFetched: true,
@@ -403,6 +422,266 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
         }, { units: 0, weight: 0, to_pay: 0, paid: 0, crossing_amount: 0 });
     };
 
+    // Ensure minimum rows for print consistency (pads with empty rows)
+    const ensureMinimumRows = (currentRows, minRows = 25) => {
+        if (currentRows.length >= minRows) return currentRows;
+        const emptyRowsNeeded = minRows - currentRows.length;
+        const lastIndex = currentRows.length;
+        const emptyRows = Array(emptyRowsNeeded).fill(null).map((_, i) => ({
+            ...initialRowState(),
+            index: lastIndex + i + 1
+        }));
+        return [...currentRows, ...emptyRows];
+    };
+
+    // Dedicated print window (mirrors Challan print design quality)
+    const handlePrint = () => {
+        const ROWS_PER_PAGE = 30;
+        const MIN_ROWS = 25;
+
+        const rowsForPrint = ensureMinimumRows(rows, MIN_ROWS);
+        const hasData = rows.some(row => row.builty_no);
+        const totals = calculateTotals();
+
+        const buildRowHtml = (row) => `
+            <tr class="print-row">
+                <td class="text-center">${row.index}</td>
+                <td class="text-center">${formatBuiltyForDisplay(row.builty_no) || ''}</td>
+                <td class="text-center">${row.destination || ''}</td>
+                <td class="text-center col-consignor">${row.consignor || ''}</td>
+                <td class="text-center col-consignee">${row.consignee || ''}</td>
+                <td class="text-center">${row.units || ''}</td>
+                <td class="text-center">${row.weight || ''}</td>
+                <td class="text-center">${row.good_type || ''}</td>
+                <td class="text-center">${row.to_pay != null && row.to_pay !== '' ? Number(row.to_pay) : ''}</td>
+                <td class="text-center">${row.crossing_amount || ''}</td>
+            </tr>
+        `;
+
+        const buildTotalRowHtml = () => hasData ? `
+            <tr class="total-row">
+                <td class="text-center">Total</td>
+                <td colspan="4"></td>
+                <td class="text-center">${totals.units}</td>
+                <td class="text-center">${totals.weight}</td>
+                <td class="text-center">-</td>
+                <td class="text-center">${totals.to_pay}</td>
+                <td class="text-center">${totals.crossing_amount}</td>
+            </tr>
+        ` : '';
+
+        const headerHtml = `
+            <div class="crossing-print-header">
+                <h2 class="crossing-print-title">Crossing Statement</h2>
+                <div class="crossing-print-fields">
+                    <div class="crossing-print-field">
+                        <span class="label">Date:</span>
+                        <span class="value">${formatDateForDisplay(formData.date) || '-'}</span>
+                    </div>
+                    <div class="crossing-print-field">
+                        <span class="label">Truck No:</span>
+                        <span class="value">${formData.truck_no || '-'}</span>
+                    </div>
+                    <div class="crossing-print-field">
+                        <span class="label">Crossing Number:</span>
+                        <span class="value">${cxNumber || '-'}</span>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        const tableHeaderHtml = `
+            <thead>
+                <tr class="table-header">
+                    <th>Index</th>
+                    <th>Builty No</th>
+                    <th>Destination</th>
+                    <th>Consignor</th>
+                    <th>Consignee</th>
+                    <th>Units</th>
+                    <th>Weight</th>
+                    <th>Good Type</th>
+                    <th>To Pay</th>
+                    <th>Crossing Amount</th>
+                </tr>
+            </thead>
+        `;
+
+        const colgroupHtml = `
+            <colgroup>
+                <col style="width: 5%;">
+                <col style="width: 10%;">
+                <col style="width: 11%;">
+                <col style="width: 13%;">
+                <col style="width: 13%;">
+                <col style="width: 6%;">
+                <col style="width: 8%;">
+                <col style="width: 9%;">
+                <col style="width: 9%;">
+                <col style="width: 13%;">
+            </colgroup>
+        `;
+
+        let printContent;
+        if (rowsForPrint.length <= ROWS_PER_PAGE) {
+            printContent = `
+                <div class="crossing-print-content">
+                    ${headerHtml}
+                    <table class="crossing-print-table">
+                        ${colgroupHtml}
+                        ${tableHeaderHtml}
+                        <tbody>
+                            ${rowsForPrint.map(buildRowHtml).join('')}
+                            ${buildTotalRowHtml()}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        } else {
+            const pages = [];
+            for (let i = 0; i < rowsForPrint.length; i += ROWS_PER_PAGE) {
+                const pageRows = rowsForPrint.slice(i, i + ROWS_PER_PAGE);
+                const isLastPage = i + ROWS_PER_PAGE >= rowsForPrint.length;
+                pages.push(`
+                    <div class="crossing-print-content" ${i > 0 ? 'style="page-break-before: always;"' : ''}>
+                        ${i === 0 ? headerHtml : ''}
+                        <table class="crossing-print-table">
+                            ${colgroupHtml}
+                            ${tableHeaderHtml}
+                            <tbody>
+                                ${pageRows.map(buildRowHtml).join('')}
+                                ${isLastPage ? buildTotalRowHtml() : ''}
+                            </tbody>
+                        </table>
+                    </div>
+                `);
+            }
+            printContent = pages.join('');
+        }
+
+        const printWindow = window.open('', '_blank');
+        const printDocument = `
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <title>Crossing Statement ${cxNumber || ''}</title>
+                <style>
+                    :root {
+                        --table-row-height: 16px;
+                        --table-font-size: 10px;
+                        --consignor-font-size: 9px;
+                        --consignee-font-size: 9px;
+                    }
+                    @media print {
+                        @page {
+                            size: A4 portrait;
+                            margin: 10mm;
+                        }
+                        body {
+                            font-family: Arial, sans-serif;
+                            margin: 0;
+                            padding: 0;
+                            background: white !important;
+                            color: black !important;
+                        }
+                        .crossing-print-content {
+                            width: 100%;
+                            max-width: 190mm;
+                            margin: 0 auto;
+                            background: white;
+                            color: black;
+                        }
+                        .crossing-print-header {
+                            border: 1px solid #000;
+                            padding: 12px 16px;
+                            margin-bottom: 12px;
+                            background: white;
+                            display: flex;
+                            justify-content: space-between;
+                            align-items: center;
+                            gap: 20px;
+                            flex-wrap: wrap;
+                        }
+                        .crossing-print-title {
+                            margin: 0;
+                            font-size: 15px;
+                            font-weight: bold;
+                            color: black;
+                        }
+                        .crossing-print-fields {
+                            display: flex;
+                            gap: 22px;
+                            flex-wrap: wrap;
+                            justify-content: flex-end;
+                        }
+                        .crossing-print-field {
+                            display: flex;
+                            gap: 6px;
+                            font-size: 11px;
+                        }
+                        .crossing-print-field .label {
+                            font-weight: bold;
+                        }
+                        .crossing-print-table {
+                            width: 100%;
+                            border-collapse: collapse;
+                            table-layout: fixed;
+                            background: white;
+                            color: black;
+                        }
+                        .crossing-print-table th,
+                        .crossing-print-table td {
+                            border: 1px solid #000;
+                            padding: 4px 3px;
+                            text-align: center;
+                            font-size: var(--table-font-size);
+                            height: var(--table-row-height);
+                            max-height: var(--table-row-height);
+                            overflow: hidden;
+                            text-overflow: ellipsis;
+                            white-space: nowrap;
+                            background: white;
+                            color: black;
+                        }
+                        .crossing-print-table th {
+                            background-color: #f0f0f0 !important;
+                            font-weight: bold;
+                        }
+                        .print-row {
+                            height: var(--table-row-height) !important;
+                        }
+                        .total-row {
+                            font-weight: bold;
+                            background-color: #f8f8f8 !important;
+                        }
+                        .col-consignor,
+                        .col-consignee {
+                            font-size: var(--consignor-font-size) !important;
+                            overflow: hidden !important;
+                            text-overflow: ellipsis !important;
+                            white-space: nowrap !important;
+                        }
+                        .text-center {
+                            text-align: center;
+                        }
+                    }
+                </style>
+            </head>
+            <body>
+                ${printContent}
+                <script>
+                    window.onload = function() {
+                        window.print();
+                        setTimeout(() => window.close(), 100);
+                    }
+                </script>
+            </body>
+            </html>
+        `;
+        printWindow.document.write(printDocument);
+        printWindow.document.close();
+    };
+
     const isEditable = mode === 'add' || mode === 'update';
     const showStatement = mode === 'add' || hasFetchedData;
 
@@ -461,7 +740,7 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
                                             className={`crossing-field-input ${theme}`}
                                         />
                                     ) : (
-                                        <div className={`crossing-field-value ${theme}`}>{formData.date || '-'}</div>
+                                        <div className={`crossing-field-value ${theme}`}>{formatDateForDisplay(formData.date) || '-'}</div>
                                     )}
                                 </div>
 
@@ -541,7 +820,9 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
                                 <thead>
                                     <tr className={`crossing-table-header ${theme}`}>
                                         <th>Index</th><th>Builty No</th><th>Destination</th>
-                                        <th>Units</th><th>Weight</th><th>To Pay</th><th>Paid</th>
+                                        <th>Consignor</th><th>Consignee</th>
+                                        <th>Units</th><th>Weight</th><th>Good Type</th>
+                                        <th>To Pay</th><th className="no-print">Paid</th>
                                         <th>Crossing Amount</th>
                                         {isEditable && <th className="no-print">Action</th>}
                                     </tr>
@@ -579,13 +860,16 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
                                                             </div>
                                                         )}
                                                     </>
-                                                ) : <div className="text-center">{row.builty_no || '-'}</div>}
+                                                ) : <div className="text-center">{formatBuiltyForDisplay(row.builty_no) || '-'}</div>}
                                             </td>
                                             <td className="text-center">{row.destination || '-'}</td>
+                                            <td className="text-center">{row.consignor || '-'}</td>
+                                            <td className="text-center">{row.consignee || '-'}</td>
                                             <td className="text-center">{row.units || '-'}</td>
                                             <td className="text-center">{row.weight || '-'}</td>
+                                            <td className="text-center">{row.good_type || '-'}</td>
                                             <td className="text-center">{row.to_pay != null ? Number(row.to_pay) : '-'}</td>
-                                            <td className="text-center">{row.paid != null ? Number(row.paid) : '-'}</td>
+                                            <td className="text-center no-print">{row.paid != null ? Number(row.paid) : '-'}</td>
                                             <td>
                                                 {isEditable ? (
                                                     <input
@@ -611,11 +895,12 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
                                     ))}
                                     {(isEditable || rows.some(row => row.builty_no)) && (
                                         <tr className={`crossing-table-total-row ${theme}`}>
-                                            <td className="text-center">Total</td><td colSpan="2"></td>
+                                            <td className="text-center">Total</td><td colSpan="4"></td>
                                             <td className="text-center">{totals.units}</td>
                                             <td className="text-center">{totals.weight}</td>
+                                            <td className="text-center">-</td>
                                             <td className="text-center">{totals.to_pay}</td>
-                                            <td className="text-center">{totals.paid}</td>
+                                            <td className="text-center no-print">{totals.paid}</td>
                                             <td className="text-center">{totals.crossing_amount}</td>
                                             {isEditable && <td></td>}
                                         </tr>
@@ -627,8 +912,14 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
                 </div>
 
                 {/* Bottom actions */}
-                {showStatement && (mode === 'add' || mode === 'update' || mode === 'delete') && (
+                {showStatement && (mode === 'add' || mode === 'update' || mode === 'delete' || mode === 'view') && (
                     <div className="crossing-actions no-print">
+                        {mode === 'view' && hasFetchedData && cxNumber && (
+                            <button type="button" onClick={handlePrint} className={`crossing-print-button ${theme}`}>
+                                <IoPrint />
+                                Print
+                            </button>
+                        )}
                         {isEditable && (
                             <button type="button" onClick={addMoreRows} className={`crossing-add-more-button ${theme}`}>
                                 <IoAdd /> Add 5 More Rows
