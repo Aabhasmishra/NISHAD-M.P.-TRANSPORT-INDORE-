@@ -522,6 +522,34 @@
   color: #f56565;
 }
 
+.crossing-print-button {
+  padding: 11px 22px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: 600;
+  transition: background-color 0.3s, opacity 0.2s;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.crossing-print-button.light-mode {
+  background-color: #4a90e2;
+  color: white;
+}
+
+.crossing-print-button.dark-mode {
+  background-color: #3182ce;
+  color: white;
+}
+
+.crossing-print-button:hover {
+  opacity: 0.9;
+}
+
 /* =========================================================
    Loading + Modal (unchanged)
    ========================================================= */
@@ -719,7 +747,8 @@
 
   .crossing-add-more-button,
   .crossing-submit-button,
-  .crossing-delete-button {
+  .crossing-delete-button,
+  .crossing-print-button {
     flex: 1 1 0;
     min-width: 0;
     padding: 10px 12px;
@@ -745,7 +774,8 @@
 
   .crossing-add-more-button,
   .crossing-submit-button,
-  .crossing-delete-button {
+  .crossing-delete-button,
+  .crossing-print-button {
     font-size: 0.8rem;
     gap: 6px;
   }
@@ -765,14 +795,64 @@
 }
 
 /* =========================================================
-   Print
+   Print (fallback for browser Ctrl+P)
+   The primary print path uses window.print() via handlePrint
+   in CrossingStatement.jsx — this block only applies when the
+   user hits Ctrl+P directly.
    ========================================================= */
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
   .crossing-main-container .no-print {
     display: none !important;
   }
 
   .crossing-main-container {
     box-shadow: none;
+    max-width: none;
+    padding: 0;
+    margin: 0;
+    background: white !important;
+    color: black !important;
+  }
+
+  .crossing-header-row,
+  .crossing-table-header,
+  .crossing-table-row,
+  .crossing-table-total-row {
+    background: white !important;
+    color: black !important;
+    border-color: #000 !important;
+  }
+
+  .crossing-title,
+  .crossing-field-label,
+  .crossing-field-value {
+    color: black !important;
+  }
+
+  .crossing-table th,
+  .crossing-table td {
+    border: 1px solid #000 !important;
+    color: black !important;
+    background: white !important;
+    font-size: 10px !important;
+    padding: 4px 3px !important;
+    height: 16px !important;
+  }
+
+  .crossing-table-input,
+  .crossing-field-input {
+    border: none !important;
+    background: white !important;
+    color: black !important;
+    padding: 0 !important;
+  }
+
+  .crossing-field-input::placeholder {
+    color: transparent !important;
   }
 }
