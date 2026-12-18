@@ -24,7 +24,7 @@ const getToday = () => {
 // Keep truck number clean: uppercase letters + digits only (e.g. MP09HG9566)
 const normalizeTruckNo = (value) => value.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-const CrossingStatement = ({ isLightMode, modeOfView }) => {
+const CrossingStatement = ({ isLightMode, modeOfView, initialCxNumber, onCxChange }) => {
     const theme = isLightMode ? 'light-mode' : 'dark-mode';
 
     // Form states
@@ -101,6 +101,34 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
         numericPart = numericPart.replace(/^0+/, '');
         if (!numericPart) return '';
         return `${yearPrefix}CX${numericPart.padStart(5, '0')}`;
+    };
+
+    // Parse a full CX number (e.g., 26CX00001) back into searchTerm + year
+    const parseCXNumber = (fullNo) => {
+        if (!fullNo) return null;
+        const trimmed = String(fullNo).trim().toUpperCase();
+        const match = trimmed.match(/^(\d{2})CX(\d+)$/);
+        if (match) {
+            const yearPrefix = parseInt(match[1], 10);
+            const numPart = match[2].replace(/^0+/, '') || '0';
+            const currentYear = new Date().getFullYear();
+            const currentCentury = Math.floor(currentYear / 100) * 100;
+            let fullYear = currentCentury + yearPrefix;
+            if (fullYear > currentYear + 1) fullYear -= 100;
+            return {
+                searchTerm: numPart,
+                searchYear: fullYear,
+                formattedCXNumber: `${match[1]}CX${match[2].padStart(5, '0')}`
+            };
+        }
+        const numPart = trimmed.replace(/[^0-9]/g, '').replace(/^0+/, '');
+        if (!numPart) return null;
+        const currentYear = new Date().getFullYear();
+        return {
+            searchTerm: numPart,
+            searchYear: currentYear,
+            formattedCXNumber: formatCXNumber(numPart, currentYear)
+        };
     };
 
     // Strip GR prefix and leading zeros for display (GR056193 -> 56193, GR000003 -> 3)
@@ -329,6 +357,7 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
             const data = await response.json();
             const newCXNumber = data.cx_number || cxNumber;
             setCxNumber(newCXNumber);
+            if (onCxChange) onCxChange(newCXNumber);
 
             showAlert(`Crossing Statement ${mode}d successfully! Crossing Number: ${newCXNumber}`, 'success');
             if (mode === 'add') {
@@ -347,6 +376,7 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
         setCxNumber('');
         setSearchTerm('');
         setHasFetchedData(false);
+        if (onCxChange) onCxChange(null);
     };
 
     const handleDelete = () => {
@@ -367,14 +397,10 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
         });
     };
 
-    const handleSearch = async (e) => {
-        e.preventDefault();
+    const performSearch = async (formattedCXNumber) => {
         setIsLoading(true);
         setHasFetchedData(false);
         try {
-            const formattedCXNumber = formatCXNumber(searchTerm, searchYear);
-            if (!formattedCXNumber) throw new Error('Invalid crossing number format.');
-
             const response = await fetch(`${BASE_URL}/crossing?cx_number=${formattedCXNumber}`);
             if (!response.ok) throw new Error('Crossing statement not found.');
 
@@ -401,6 +427,8 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
             setCxNumber(data.cx_number);
             setRows(newRows);
             setHasFetchedData(true);
+
+            if (onCxChange) onCxChange(data.cx_number);
         } catch (err) {
             showAlert(err.message, 'error');
             resetForm();
@@ -408,6 +436,29 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
             setIsLoading(false);
         }
     };
+
+    const handleSearch = async (e) => {
+        e.preventDefault();
+        const formattedCXNumber = formatCXNumber(searchTerm, searchYear);
+        if (!formattedCXNumber) {
+            showAlert('Invalid crossing number format.', 'error');
+            return;
+        }
+        await performSearch(formattedCXNumber);
+    };
+
+    // Auto-search when URL provides a CX number (deep-link support)
+    useEffect(() => {
+        if (initialCxNumber && modeOfView !== 'add') {
+            const parsed = parseCXNumber(initialCxNumber);
+            if (parsed) {
+                setSearchTerm(parsed.searchTerm);
+                setSearchYear(parsed.searchYear);
+                performSearch(parsed.formattedCXNumber);
+            }
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const calculateTotals = () => {
         return rows.reduce((totals, row) => {
@@ -452,7 +503,7 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
                 <td class="text-center col-consignee">${row.consignee || ''}</td>
                 <td class="text-center">${row.units || ''}</td>
                 <td class="text-center">${row.weight || ''}</td>
-                <td class="text-center">${row.good_type || ''}</td>
+                <td class="text-center col-good-type">${row.good_type || ''}</td>
                 <td class="text-center">${row.to_pay != null && row.to_pay !== '' ? Number(row.to_pay) : ''}</td>
                 <td class="text-center">${row.crossing_amount || ''}</td>
             </tr>
@@ -460,14 +511,21 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
 
         const buildTotalRowHtml = () => hasData ? `
             <tr class="total-row">
-                <td class="text-center">Total</td>
+                <td class="text-center"></td>
                 <td colspan="4"></td>
                 <td class="text-center">${totals.units}</td>
                 <td class="text-center">${totals.weight}</td>
-                <td class="text-center">-</td>
+                <td class="text-center"></td>
                 <td class="text-center">${totals.to_pay}</td>
                 <td class="text-center">${totals.crossing_amount}</td>
             </tr>
+        ` : '';
+
+        const buildDueBoxHtml = () => hasData ? `
+            <div class="crossing-print-due-box">
+                <span class="crossing-print-due-label">Total Amount Due (After crossing)</span>
+                <span class="crossing-print-due-value">${totals.to_pay - totals.crossing_amount}</span>
+            </div>
         ` : '';
 
         const headerHtml = `
@@ -502,7 +560,7 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
                     <th>Weight</th>
                     <th>Good Type</th>
                     <th>To Pay</th>
-                    <th>Crossing Amount</th>
+                    <th class="col-crossing-amount-header">Crossing Amount</th>
                 </tr>
             </thead>
         `;
@@ -510,15 +568,15 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
         const colgroupHtml = `
             <colgroup>
                 <col style="width: 5%;">
+                <col style="width: 8%;">
+                <col style="width: 11%;">
+                <col style="width: 12%;">
+                <col style="width: 12%;">
+                <col style="width: 6%;">
+                <col style="width: 7%;">
+                <col style="width: 18%;">
                 <col style="width: 10%;">
                 <col style="width: 11%;">
-                <col style="width: 13%;">
-                <col style="width: 13%;">
-                <col style="width: 6%;">
-                <col style="width: 8%;">
-                <col style="width: 9%;">
-                <col style="width: 9%;">
-                <col style="width: 13%;">
             </colgroup>
         `;
 
@@ -535,6 +593,7 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
                             ${buildTotalRowHtml()}
                         </tbody>
                     </table>
+                    ${buildDueBoxHtml()}
                 </div>
             `;
         } else {
@@ -553,6 +612,7 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
                                 ${isLastPage ? buildTotalRowHtml() : ''}
                             </tbody>
                         </table>
+                        ${isLastPage ? buildDueBoxHtml() : ''}
                     </div>
                 `);
             }
@@ -584,8 +644,12 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
                             background: white !important;
                             color: black !important;
                         }
+                        * {
+                            -webkit-print-color-adjust: exact !important;
+                            print-color-adjust: exact !important;
+                        }
                         .crossing-print-content {
-                            width: 100%;
+                            width: 99.5%;
                             max-width: 190mm;
                             margin: 0 auto;
                             background: white;
@@ -644,22 +708,57 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
                             color: black;
                         }
                         .crossing-print-table th {
-                            background-color: #f0f0f0 !important;
+                            background-color: #d9d9d9 !important;
                             font-weight: bold;
+                        }
+                        .crossing-print-table th.col-crossing-amount-header {
+                            font-size: 8px !important;
+                            padding: 4px 2px;
                         }
                         .print-row {
                             height: var(--table-row-height) !important;
                         }
                         .total-row {
                             font-weight: bold;
-                            background-color: #f8f8f8 !important;
+                        }
+                        .total-row td {
+                            background-color: #d9d9d9 !important;
+                            font-weight: bold;
                         }
                         .col-consignor,
-                        .col-consignee {
+                        .col-consignee,
+                        .col-good-type {
                             font-size: var(--consignor-font-size) !important;
                             overflow: hidden !important;
                             text-overflow: ellipsis !important;
                             white-space: nowrap !important;
+                        }
+                        .crossing-print-due-box {
+                            margin-top: 6px;
+                            margin-left: auto;
+                            width: 45%;
+                            display: flex;
+                            border: 1px solid #000;
+                            background: white;
+                            font-size: 12px;
+                            font-weight: bold;
+                            box-sizing: border-box;
+                        }
+                        .crossing-print-due-label {
+                            flex: 1;
+                            padding: 6px 10px;
+                            text-align: center;
+                            border-right: 1px solid #000;
+                            font-weight: bold;
+                            white-space: nowrap;
+                        }
+                        .crossing-print-due-value {
+                            min-width: 80px;
+                            padding: 6px 12px;
+                            text-align: center;
+                            font-weight: bold;
+                            font-size: 13px;
+                            background-color: #d9d9d9 !important;
                         }
                         .text-center {
                             text-align: center;
@@ -893,20 +992,43 @@ const CrossingStatement = ({ isLightMode, modeOfView }) => {
                                             )}
                                         </tr>
                                     ))}
-                                    {(isEditable || rows.some(row => row.builty_no)) && (
-                                        <tr className={`crossing-table-total-row ${theme}`}>
-                                            <td className="text-center">Total</td><td colSpan="4"></td>
-                                            <td className="text-center">{totals.units}</td>
-                                            <td className="text-center">{totals.weight}</td>
-                                            <td className="text-center">-</td>
-                                            <td className="text-center">{totals.to_pay}</td>
-                                            <td className="text-center no-print">{totals.paid}</td>
-                                            <td className="text-center">{totals.crossing_amount}</td>
-                                            {isEditable && <td></td>}
-                                        </tr>
-                                    )}
                                 </tbody>
                             </table>
+                        </div>
+                    )}
+
+                    {showStatement && (isEditable || rows.some(row => row.builty_no)) && (
+                        <div className={`crossing-totals-section ${theme}`}>
+                            <div className="crossing-totals-section-title">
+                                <span className="crossing-totals-section-dot"></span>
+                                Crossing Summary
+                            </div>
+                            <div className="crossing-totals-grid">
+                                <div className="crossing-total-stat crossing-total-stat-units">
+                                    <span className="crossing-total-stat-label">Total Units</span>
+                                    <span className="crossing-total-stat-value">{totals.units}</span>
+                                </div>
+                                <div className="crossing-total-stat crossing-total-stat-weight">
+                                    <span className="crossing-total-stat-label">Total Weight</span>
+                                    <span className="crossing-total-stat-value">{totals.weight}</span>
+                                </div>
+                                <div className="crossing-total-stat crossing-total-stat-topay">
+                                    <span className="crossing-total-stat-label">Total To Pay</span>
+                                    <span className="crossing-total-stat-value">₹{totals.to_pay.toLocaleString('en-IN')}</span>
+                                </div>
+                                <div className="crossing-total-stat crossing-total-stat-paid">
+                                    <span className="crossing-total-stat-label">Total Paid</span>
+                                    <span className="crossing-total-stat-value">₹{totals.paid.toLocaleString('en-IN')}</span>
+                                </div>
+                                <div className="crossing-total-stat crossing-total-stat-crossing">
+                                    <span className="crossing-total-stat-label">Total Crossing Amount</span>
+                                    <span className="crossing-total-stat-value">₹{totals.crossing_amount.toLocaleString('en-IN')}</span>
+                                </div>
+                                <div className="crossing-total-stat crossing-total-stat-tobecollected">
+                                    <span className="crossing-total-stat-label">Amount To Be Collected (After Crossing)</span>
+                                    <span className="crossing-total-stat-value">₹{(totals.to_pay - totals.crossing_amount).toLocaleString('en-IN')}</span>
+                                </div>
+                            </div>
                         </div>
                     )}
                 </div>
