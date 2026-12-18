@@ -23,6 +23,7 @@ const App = () => {
   const [modeOfView, setModeOfView] = useState("add");
   const [invoiceGrNumber, setInvoiceGrNumber] = useState(null);
   const [challanNumber, setChallanNumber] = useState(null);
+  const [cxNumber, setCxNumber] = useState(null);
 
   // Function to read URL params and update state
   const updateStateFromURL = () => {
@@ -31,6 +32,7 @@ const App = () => {
     const modeParam = params.get('mode');
     const gr = params.get('gr') || null;
     const challan = params.get('challan') || null;
+    const cx = params.get('cx') || null;
 
     // For PaymentManagement with a GR but no explicit mode, use 'auto'
     // so the component determines add vs update based on payment status
@@ -47,6 +49,7 @@ const App = () => {
     setModeOfView(mode);
     setInvoiceGrNumber(gr);
     setChallanNumber(challan);
+    setCxNumber(cx);
   };
 
   // Listen for popstate (browser back/forward)
@@ -95,13 +98,14 @@ const App = () => {
     setCurrentUser(null);
   };
 
-  // Update URL when component, mode, GR or Challan changes
-  const updateURL = (component, mode, gr, challan) => {
+  // Update URL when component, mode, GR, Challan, or CX changes
+  const updateURL = (component, mode, gr, challan, cx) => {
     const params = new URLSearchParams();
     if (component) params.set('component', component);
     if (mode) params.set('mode', mode);
     if (gr) params.set('gr', gr);
     if (challan) params.set('challan', challan);
+    if (cx) params.set('cx', cx);
     const newURL = `${window.location.pathname}?${params.toString()}`;
     window.history.pushState({}, '', newURL);
   };
@@ -111,25 +115,35 @@ const App = () => {
     setModeOfView(mode);
     setInvoiceGrNumber(null);
     setChallanNumber(null);
-    updateURL(component, mode, null, null);
+    setCxNumber(null);
+    updateURL(component, mode, null, null, null);
   };
 
   // Callbacks for InvoiceGenerator / PaymentManagement to update URL
   const handleModeChange = (newMode) => {
     setModeOfView(newMode);
-    updateURL(activeComponent, newMode, invoiceGrNumber, null);
+    updateURL(activeComponent, newMode, invoiceGrNumber, challanNumber, cxNumber);
   };
 
   const handleGrChange = (newGr) => {
     setInvoiceGrNumber(newGr);
     setChallanNumber(null);
-    updateURL(activeComponent, modeOfView, newGr, null);
+    setCxNumber(null);
+    updateURL(activeComponent, modeOfView, newGr, null, null);
   };
 
   const handleChallanChange = (newChallan) => {
     setChallanNumber(newChallan);
     setInvoiceGrNumber(null);
-    updateURL(activeComponent, modeOfView, null, newChallan);
+    setCxNumber(null);
+    updateURL(activeComponent, modeOfView, null, newChallan, null);
+  };
+
+  const handleCxChange = (newCx) => {
+    setCxNumber(newCx);
+    setInvoiceGrNumber(null);
+    setChallanNumber(null);
+    updateURL(activeComponent, modeOfView, null, null, newCx);
   };
 
   if (!isAuthenticated) {
@@ -165,6 +179,8 @@ const App = () => {
           key={`CrossingStatement-${modeOfView}`}
           isLightMode={isLightMode}
           modeOfView={modeOfView}
+          initialCxNumber={cxNumber}
+          onCxChange={handleCxChange}
         />;
       case 'UserManagement':
         return <UserManagement 
