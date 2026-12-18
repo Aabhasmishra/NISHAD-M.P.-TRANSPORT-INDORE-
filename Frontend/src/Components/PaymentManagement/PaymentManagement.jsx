@@ -303,7 +303,16 @@ const PaymentManagement = ({ isLightMode, modeOfView, initialGrNumber, initialCh
       populateInvoiceFromData(data, mode);
       setBuiltyFetched(true);
 
-      if (data.amount_collected && parseFloat(data.amount_collected) < ((parseFloat(data.to_pay) || 0) + (parseFloat(data.paid) || 0)) && mode !== 'add') {
+      // Derive payment status (same logic as populateInvoiceFromData)
+      const invoiceAmount = (parseFloat(data.to_pay) || 0) + (parseFloat(data.paid) || 0);
+      const derivedStatus = parseFloat(data.payment_status) < invoiceAmount
+        ? 'Paid-D-'
+        : parseFloat(data.payment_status) === invoiceAmount
+          ? 'Paid'
+          : data.payment_status;
+      const isPartialPaymentStatus = derivedStatus === 'Paid-D' || derivedStatus === 'Paid-D-' || derivedStatus === 'Paid-D+';
+
+      if (data.amount_collected && parseFloat(data.amount_collected) < invoiceAmount && mode !== 'add' && isPartialPaymentStatus) {
         showAlert('Amount Collected is less than Invoice Amount. Please complete the remaining payment.', 'warning');
       }
 
